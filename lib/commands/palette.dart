@@ -177,13 +177,18 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     } else {
       final recent = (ref.read(prefsProvider).json(PrefKeys.commandHistory) as List? ?? const [])
           .map((n) => findCommand('$n'))
-          .nonNulls;
+          .nonNulls
+          .toList();
       items.addAll(recent.map((c) => _commandItem(c, group: 'Recent')));
     }
 
-    // Empty: the operator commands first. Code commands are a search away.
+    // Empty: the operator commands first, minus what Recent already shows. Code commands are a search away.
     items.addAll(q.isEmpty
-        ? _suggested.map(findCommand).nonNulls.map(_commandItem)
+        ? _suggested
+            .map(findCommand)
+            .nonNulls
+            .where((c) => !items.any((i) => i.group == 'Recent' && i.title == _commandItem(c).title))
+            .map(_commandItem)
         : fuzzyRank(q, builtInCommands, (c) => c.searchText, limit: 6).map(_commandItem));
 
     final sessions = ref.read(agentSessionsProvider);
@@ -317,7 +322,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                         if (items.isNotEmpty) _activate(items[_selected.clamp(0, items.length - 1)]);
                       },
                       decoration: InputDecoration(
-                        hintText: 'Type a command, or tell Slash what to do…',
+                        hintText: 'Command, or what to do…',
                         filled: false,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
