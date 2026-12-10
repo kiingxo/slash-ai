@@ -42,8 +42,9 @@ class _ScheduledSheet extends ConsumerWidget {
           ),
           error: (e, _) => Text('$e', style: SlashTheme.mono(size: 12, color: p.danger)),
           data: (jobs) {
-            if (jobs.isEmpty)
+            if (jobs.isEmpty) {
               return Text('No cron jobs or systemd timers found.', style: TextStyle(color: p.textMuted));
+            }
             final failed = jobs.where((j) => j.failed).toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,7 +93,7 @@ class _ScheduledSheet extends ConsumerWidget {
                       children: [
                         Row(
                           children: [
-                            Pill(label: j.isTimer ? 'timer' : 'cron', tone: j.failed ? Tone.danger : Tone.neutral),
+                            Pill(j.isTimer ? 'timer' : 'cron', tone: j.failed ? Tone.danger : Tone.neutral),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
