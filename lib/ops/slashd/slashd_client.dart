@@ -43,8 +43,12 @@ class SlashdClient {
   final _streams = <int, StreamController<Object?>>{};
   var _next = 1;
   var _closed = false;
+  final _closedSignal = Completer<void>();
 
   bool get isClosed => _closed;
+
+  /// Completes when the remote `slashd rpc` exits or the SSH channel drops.
+  Future<void> get closed => _closedSignal.future;
 
   void _onLine(String line) {
     if (line.trim().isEmpty) return;
@@ -85,6 +89,7 @@ class SlashdClient {
   void _onClosed() {
     if (_closed) return;
     _closed = true;
+    _closedSignal.complete();
     for (final c in _pending.values) {
       c.completeError(const SlashdError('closed', 'slashd connection closed'));
     }

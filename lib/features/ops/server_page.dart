@@ -186,17 +186,15 @@ class _Dashboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = !context.isCompact && MediaQuery.sizeOf(context).width >= 900;
-    final left = <Widget>[
+    final top = <Widget>[
       _Header(server: server, telemetry: telemetry, snapshot: snapshot),
       IncidentBanner(serverId: server.id),
       if (snapshot.alerts.isNotEmpty) _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
       _Gauges(telemetry: telemetry, snapshot: snapshot),
       if (snapshot.alerts.isNotEmpty) _Alerts(alerts: snapshot.alerts),
-      ServerAgentPanel(server: server),
-      SlashdPanel(server: server),
       _QuickActions(server: server),
     ];
-    final sections = ServerSections(server: server, snapshot: snapshot);
+    final tabs = _ServerTabs(server: server, snapshot: snapshot);
     Widget column(List<Widget> children) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -212,13 +210,89 @@ class _Dashboard extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(flex: 5, child: column(left)),
+              Expanded(flex: 5, child: column(top)),
               const SizedBox(width: Space.lg),
-              Expanded(flex: 6, child: sections),
+              Expanded(flex: 6, child: tabs),
             ],
           )
         else
-          column([...left, sections]),
+          column([...top, tabs]),
+      ],
+    );
+  }
+}
+
+enum _Tab { live, agent, changes, workloads }
+
+/// One section at a time below the overview, so the page stays short.
+class _ServerTabs extends StatefulWidget {
+  const _ServerTabs({required this.server, required this.snapshot});
+
+  final ServerProfile server;
+  final ServerSnapshot snapshot;
+
+  @override
+  State<_ServerTabs> createState() => _ServerTabsState();
+}
+
+class _ServerTabsState extends State<_ServerTabs> {
+  var _tab = _Tab.live;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = widget.snapshot;
+    final trouble = s.unhealthyContainers.length + s.failedServices.length;
+    Widget tab(_Tab t, String label, {bool alert = false}) {
+      final on = t == _tab;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setState(() => _tab = t),
+          child: Container(
+            height: kTouch,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: on ? p.accent : p.border, width: on ? 2 : 1)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label.toUpperCase(), style: SlashTheme.label(p, size: 10.5, color: on ? p.text : p.textFaint)),
+                if (alert) ...[
+                  const SizedBox(width: 4),
+                  Container(width: 6, height: 6, decoration: BoxDecoration(color: p.danger, shape: BoxShape.circle)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            tab(_Tab.live, 'Live'),
+            tab(_Tab.agent, 'Agent'),
+            tab(_Tab.changes, 'Changes'),
+            tab(_Tab.workloads, 'Workloads', alert: trouble > 0),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 160),
+          child: KeyedSubtree(
+            key: ValueKey(_tab),
+            child: switch (_tab) {
+              _Tab.live => SlashdPanel(server: widget.server),
+              _Tab.agent => ServerAgentPanel(server: widget.server),
+              _Tab.changes => SlashdPanel(server: widget.server, view: SlashdView.changes),
+              _Tab.workloads => ServerSections(server: widget.server, snapshot: s),
+            },
+          ),
+        ),
       ],
     );
   }
@@ -273,12 +347,11 @@ class _Header extends StatelessWidget {
             runSpacing: 6,
             children: [
               fact(Icons.computer_rounded, snapshot.os),
-              fact(Icons.schedule_rounded, snapshot.uptime),
+              fact(Icons.schedule_rounded, 'up ${_shortUptime(snapshot.uptime)}'),
               fact(
                 Icons.memory_rounded,
                 '${snapshot.cores} cores · ${formatBytes(snapshot.memTotalMb * 1024 * 1024)} RAM',
               ),
-              fact(Icons.sync_rounded, 'Updated ${timeAgo(snapshot.at)}'),
             ],
           ),
           if (server.tags.isNotEmpty) ...[
@@ -360,53 +433,48 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget action(IconData icon, String label, VoidCallback onTap) => Expanded(
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-        icon: Icon(icon, size: 18),
-        label: Text(label, overflow: TextOverflow.ellipsis),
+    final p = context.palette;
+    final actions = <(IconData, String, VoidCallback)>[
+      (Icons.terminal_rounded, 'Terminal', () => context.push(Routes.terminal(server.id))),
+      (Icons.code_rounded, 'Run', () => showRunCommandSheet(context, server)),
+      (Icons.radar_rounded, 'Sentinel', () => context.push(Routes.sentinel(server.id))),
+      (Icons.smart_toy_outlined, 'Delegate', () => context.go(Routes.delegate(server: server.id))),
+      (Icons.swap_horiz_rounded, 'Tunnel', () => showTunnelsSheet(context, server)),
+      (Icons.shield_outlined, 'Security', () => showSecuritySheet(context, server)),
+      (Icons.schedule_rounded, 'Scheduled', () => showScheduledSheet(context, server)),
+      (Icons.pie_chart_outline_rounded, 'Disk', () => showDiskSheet(context, server)),
+      (Icons.receipt_long_outlined, 'Audit', () => context.push(Routes.audit(server: server.id))),
+      (Icons.notifications_none_rounded, 'Alerts', () => context.push(Routes.alerts)),
+    ];
+    const perRow = 5;
+    Widget tile((IconData, String, VoidCallback) a) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Material(
+          color: p.surface,
+          shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radii.md), side: BorderSide(color: p.border)),
+          child: InkWell(
+            borderRadius: const BorderRadius.all(Radii.md),
+            onTap: a.$3,
+            child: SizedBox(
+              height: 58,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(a.$1, size: 19, color: p.text),
+                  const SizedBox(height: 5),
+                  Text(a.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: p.textMuted)),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
     return Column(
       children: [
-        Row(
-          children: [
-            action(Icons.terminal_rounded, 'Terminal', () => context.push(Routes.terminal(server.id))),
-            const SizedBox(width: Space.sm),
-            action(Icons.code_rounded, 'Run command', () => showRunCommandSheet(context, server)),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        Row(
-          children: [
-            action(Icons.smart_toy_outlined, 'Delegate', () => context.go(Routes.delegate(server: server.id))),
-            const SizedBox(width: Space.sm),
-            action(Icons.swap_horiz_rounded, 'Tunnel', () => showTunnelsSheet(context, server)),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        Row(
-          children: [
-            action(Icons.shield_outlined, 'Security', () => showSecuritySheet(context, server)),
-            const SizedBox(width: Space.sm),
-            action(Icons.schedule_rounded, 'Scheduled', () => showScheduledSheet(context, server)),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        Row(
-          children: [
-            action(Icons.pie_chart_outline_rounded, 'Disk', () => showDiskSheet(context, server)),
-            const SizedBox(width: Space.sm),
-            action(Icons.receipt_long_outlined, 'Audit log', () => context.push(Routes.audit(server: server.id))),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        Row(
-          children: [
-            action(Icons.radar_rounded, 'Sentinel', () => context.push(Routes.sentinel(server.id))),
-          ],
-        ),
+        for (var i = 0; i < actions.length; i += perRow)
+          Row(children: [for (final a in actions.skip(i).take(perRow)) tile(a)]),
       ],
     );
   }
@@ -541,4 +609,10 @@ class _Alerts extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "10 weeks, 5 days, 14 hours, 57 minutes" -> "10 weeks, 5 days".
+String _shortUptime(String up) {
+  final parts = up.replaceFirst(RegExp(r'^up\s+'), '').split(',').map((e) => e.trim()).where((e) => e.isNotEmpty);
+  return parts.take(2).join(', ');
 }

@@ -22,12 +22,17 @@ String _bytes(num b) {
 
 double _num(Object? v) => v is num ? v.toDouble() : 0;
 
+/// Which part of the native panel to show.
+enum SlashdView { live, changes }
+
 /// The native side of a server: slashd install, live metrics at one-second
-/// resolution, a day of history, and what changed.
+/// resolution and a day of history ([SlashdView.live]), or what changed
+/// ([SlashdView.changes]).
 class SlashdPanel extends ConsumerWidget {
-  const SlashdPanel({super.key, required this.server});
+  const SlashdPanel({super.key, required this.server, this.view = SlashdView.live});
 
   final ServerProfile server;
+  final SlashdView view;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,12 +45,14 @@ class SlashdPanel extends ConsumerWidget {
           ? _Install(server: server, bundled: bundled)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (bundled != null && bundled != h.hello.version) _Install(server: server, bundled: bundled, update: h.hello.version),
-                _Live(handle: h),
-                _History(handle: h),
-                _Timeline(handle: h),
-              ],
+              children: switch (view) {
+                SlashdView.live => [
+                  if (bundled != null && bundled != h.hello.version) _Install(server: server, bundled: bundled, update: h.hello.version),
+                  _Live(handle: h),
+                  _History(handle: h),
+                ],
+                SlashdView.changes => [_Timeline(handle: h)],
+              },
             ),
     );
   }
@@ -90,7 +97,7 @@ class _InstallState extends ConsumerState<_Install> {
     final p = context.palette;
     final update = widget.update;
     return Padding(
-      padding: const EdgeInsets.only(top: Space.lg),
+      padding: const EdgeInsets.only(top: Space.sm),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -116,10 +123,8 @@ class _InstallState extends ConsumerState<_Install> {
             if (update == null) ...[
               const SizedBox(height: 8),
               Text(
-                'A ~1 MB Rust daemon that runs as ${widget.server.username}. One-second live metrics and 7 days of '
-                'history, a timeline of every config, package, service and deploy change, log pattern mining, '
-                'fast native search, and versioned, conflict-safe file edits. It talks only over this SSH '
-                'connection and opens no ports.',
+                'Live one-second metrics, 7 days of history and a timeline of what changed. A ~1 MB daemon '
+                'that runs as ${widget.server.username} and opens no ports.',
                 style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.45),
               ),
             ],

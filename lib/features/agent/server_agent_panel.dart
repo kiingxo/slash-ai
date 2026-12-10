@@ -29,7 +29,6 @@ class ServerAgentPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('agent', accent: true),
         Composer(
           hint: 'Tell Slash what to do on ${server.name}…',
           onSubmit: (text) {
@@ -47,15 +46,6 @@ class ServerAgentPanel extends ConsumerWidget {
         _PolicyPicker(envId: envId),
         _DossierSection(envId: envId, serverName: server.name),
         _JournalSection(envId: envId),
-        const SizedBox(height: Space.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => context.go(Routes.audit(server: server.id)),
-            icon: const Icon(Icons.receipt_long_outlined, size: 18),
-            label: const Text('Every command run here →'),
-          ),
-        ),
       ],
     );
   }
@@ -119,45 +109,17 @@ class _PolicyPicker extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionHeader('autonomy'),
-        DecoratedBox(
-          decoration: BoxDecoration(border: Border.all(color: p.border), borderRadius: const BorderRadius.all(Radii.lg)),
-          child: Column(
-            children: [
-              for (final (i, pol) in ExecPolicy.values.indexed) ...[
-                if (i > 0) Divider(height: 1, color: p.border),
-                InkWell(
-                  onTap: () => ref.read(execPoliciesProvider.notifier).set(envId, pol),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: pol == policy ? p.accent : p.borderStrong, width: pol == policy ? 5 : 1.5),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(pol.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
-                              Text(pol.blurb, style: TextStyle(color: p.textMuted, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+        SegmentedButton<ExecPolicy>(
+          showSelectedIcon: false,
+          segments: [
+            for (final pol in ExecPolicy.values)
+              ButtonSegment(value: pol, label: Text(pol.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ],
+          selected: {policy},
+          onSelectionChanged: (v) => ref.read(execPoliciesProvider.notifier).set(envId, v.first),
         ),
+        const SizedBox(height: 6),
+        Text(policy.blurb, style: TextStyle(color: p.textMuted, fontSize: 12.5)),
       ],
     );
   }

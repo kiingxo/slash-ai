@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,6 +47,14 @@ final slashdProvider = FutureProvider.family<SlashdHandle?, String>((ref, server
   if (check.exitCode != 0) return null;
   final client = await SlashdClient.start(conn);
   ref.onDispose(client.close);
+  // When slashd goes away (removed, restarted, connection dropped), probe
+  // again so the panel shows the truth instead of a frozen stream.
+  unawaited(
+    client.closed.then((_) async {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (ref.mounted) ref.invalidateSelf();
+    }),
+  );
   final hello = SlashdHello(await client.callMap('hello', const {}, const Duration(seconds: 15)));
   return SlashdHandle(client, hello);
 });
