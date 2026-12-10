@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/storage/prefs.dart';
 import '../features/ops/audit_page.dart';
+import '../features/ops/handoff_page.dart';
 import '../features/ops/uptime_page.dart';
 import '../features/agent/delegate_page.dart';
 import '../features/ops/fleet_run_page.dart';
@@ -105,6 +106,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: 'alerts', builder: (_, s) => AlertsPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(path: 'run', builder: (_, _) => const FleetRunPage()),
             GoRoute(path: 'uptime', builder: (_, _) => const UptimePage()),
+            GoRoute(path: 'handoff', builder: (_, _) => const HandoffPage()),
             GoRoute(path: 'audit', builder: (_, s) => AuditPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(
               path: ':serverId',

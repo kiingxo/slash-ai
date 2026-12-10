@@ -238,6 +238,7 @@ final List<SlashCommand> builtInCommands = [
   ),
   SlashCommand(name: 'ci', aliases: ['actions', 'runs'], title: 'CI runs', icon: Icons.play_circle_outline_rounded, group: 'Go to', run: (c) async => _go(c, Routes.actions)),
   SlashCommand(name: 'ops', aliases: ['servers', 'fleet'], title: 'Fleet', icon: Icons.dns_rounded, group: 'Go to', run: (c) async => _go(c, Routes.ops)),
+  SlashCommand(name: 'handoff', aliases: ['oncall', 'shift', 'report'], title: 'On-call handoff report', icon: Icons.assignment_turned_in_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.handoff)),
   SlashCommand(name: 'uptime', aliases: ['status', 'sla', 'slo'], title: 'Uptime and status history', icon: Icons.monitor_heart_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.uptime)),
   SlashCommand(name: 'audit', aliases: ['history', 'log', 'who'], title: 'Audit log of server commands', icon: Icons.receipt_long_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.audit())),
   SlashCommand(name: 'fleet-run', aliases: ['run', 'all', 'everywhere'], title: 'Run a command on every server', icon: Icons.terminal_rounded, group: 'Go to', run: (c) async => c.context.go(Routes.fleetRun)),
