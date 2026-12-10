@@ -20,7 +20,7 @@ class ProviderEditor extends ConsumerStatefulWidget {
 
   final VoidCallback? onSaved;
 
-  /// Hide the effort selector and provider blurbs (onboarding).
+  /// Hide the effort selector (onboarding).
   final bool compact;
 
   @override
@@ -128,25 +128,27 @@ class _ProviderEditorState extends ConsumerState<ProviderEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.sm,
-          children: [
+        DropdownButtonFormField<String>(
+          initialValue: _selected,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Provider', prefixIcon: Icon(Icons.auto_awesome_rounded, size: 18)),
+          items: [
             for (final prov in Providers.all)
-              ChoiceChip(
-                selected: prov.id == _selected,
-                onSelected: (_) => setState(() => _load(settings, prov.id)),
-                avatar: settings.configs[prov.id]!.isReady && (prov.needsKey || prov.id == settings.activeId)
-                    ? Icon(Icons.check_circle_rounded, size: 16, color: p.success)
-                    : null,
-                label: Text(prov.name),
+              DropdownMenuItem(
+                value: prov.id,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(prov.name)),
+                    if (settings.configs[prov.id]!.isReady && (prov.needsKey || prov.id == settings.activeId))
+                      Icon(Icons.check_circle_rounded, size: 16, color: p.success),
+                  ],
+                ),
               ),
           ],
+          onChanged: (id) {
+            if (id != null) setState(() => _load(settings, id));
+          },
         ),
-        if (!widget.compact && info.blurb.isNotEmpty) ...[
-          const SizedBox(height: Space.sm),
-          Text(info.blurb, style: TextStyle(color: p.textMuted)),
-        ],
         const SizedBox(height: Space.md),
         if (info.needsKey)
           TextField(
@@ -189,7 +191,7 @@ class _ProviderEditorState extends ConsumerState<ProviderEditor> {
             ),
           ),
         ],
-        const SizedBox(height: Space.sm),
+        const SizedBox(height: Space.md),
         Autocomplete<String>(
           key: ValueKey('model-$_selected-${_models?.length}'),
           initialValue: TextEditingValue(text: _model.text),
@@ -219,17 +221,15 @@ class _ProviderEditorState extends ConsumerState<ProviderEditor> {
           const SizedBox(height: Space.md),
           Text('Effort', style: TextStyle(color: p.textMuted, fontSize: 12.5)),
           const SizedBox(height: Space.xs),
-          Wrap(
-            spacing: Space.xs,
-            runSpacing: Space.xs,
-            children: [
+          SegmentedButton<Effort>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact, padding: WidgetStatePropertyAll(EdgeInsets.zero)),
+            segments: [
               for (final e in Effort.values)
-                ChoiceChip(
-                  label: Text(e.name),
-                  selected: settings.effort == e,
-                  onSelected: (_) => ref.read(aiSettingsProvider.notifier).setEffort(e),
-                ),
+                ButtonSegment(value: e, label: Text(e.name, style: SlashTheme.mono(size: 12))),
             ],
+            selected: {settings.effort},
+            onSelectionChanged: (s) => ref.read(aiSettingsProvider.notifier).setEffort(s.first),
           ),
         ],
         if (_status != null) ...[

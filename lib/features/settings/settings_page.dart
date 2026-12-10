@@ -13,6 +13,7 @@ import '../../design/design.dart';
 import '../../github/github_state.dart';
 import '../../ops/ops_state.dart';
 import '../agent/agent_state.dart';
+import '../ops/ops_widgets.dart';
 import '../shell/page_scaffold.dart';
 import 'connect_widgets.dart';
 import 'theme_state.dart';
@@ -28,29 +29,37 @@ class SettingsPage extends ConsumerWidget {
     final servers = ref.watch(serversProvider);
     final sessions = ref.watch(agentSessionsProvider);
 
-    Widget section(String title, String? subtitle, Widget child, {IconData? icon}) => Padding(
-      padding: const EdgeInsets.only(bottom: Space.lg),
-      child: Panel(
-        padding: const EdgeInsets.all(Space.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                if (icon != null) ...[Icon(icon, size: 20, color: p.accent), const SizedBox(width: Space.sm)],
-                Text(title, style: context.text.titleMedium),
-              ],
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 4),
-              Text(subtitle, style: TextStyle(color: p.textMuted)),
-            ],
-            const SizedBox(height: Space.md),
-            child,
-          ],
-        ),
+    final github = ref.watch(githubSessionProvider).value;
+
+    Future<void> sheet(String title, Widget child) => showOpsSheet<void>(
+      context,
+      title: title,
+      builder: (_) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, Space.xl),
+        child: child,
       ),
     );
+
+    Future<void> reset() async {
+      final ok = await confirm(
+        context,
+        title: 'Reset Slash?',
+        message: 'Removes every key, token, server, session and preference from this device. This cannot be undone.',
+        confirmLabel: 'Reset everything',
+        destructive: true,
+      );
+      if (!ok) return;
+      await ref.read(vaultProvider).wipe();
+      await ref.read(prefsProvider).clear();
+      ref
+        ..invalidate(aiSettingsProvider)
+        ..invalidate(githubSessionProvider)
+        ..invalidate(workspaceProvider)
+        ..invalidate(serversProvider)
+        ..invalidate(agentSessionsProvider)
+        ..invalidate(themeModeProvider);
+      if (context.mounted) context.go(Routes.onboarding);
+    }
 
     return PageScaffold(
       title: 'Settings',
@@ -62,87 +71,87 @@ class SettingsPage extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.xxl),
             children: [
-              section(
-                'AI model',
-                ai?.isReady ?? false
-                    ? 'Active: ${ai!.active.info.name} · ${ai.active.model}'
-                    : 'Connect a provider to use the agent, reviews and diagnosis.',
-                const ProviderEditor(),
-                icon: Icons.auto_awesome_rounded,
-              ),
-              section(
-                'Incident autopilot',
-                'When an alert fires, an agent investigates the server read-only right away: timeline, '
-                    'log patterns, metrics. You open the app to a likely cause and a fix to approve.',
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: ref.watch(autopilotEnabledProvider),
-                  onChanged: (v) => ref.read(autopilotEnabledProvider.notifier).set(v),
-                  title: const Text('Investigate new incidents automatically'),
-                ),
-                icon: Icons.radar_rounded,
-              ),
-              section(
-                'GitHub',
-                'Repositories, pull requests, issues and Actions.',
-                const GitHubConnect(),
-                icon: Icons.hub_outlined,
-              ),
-              section(
-                'Appearance',
-                null,
-                SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
-                    ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
-                    ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined), label: Text('System')),
-                  ],
-                  selected: {theme},
-                  onSelectionChanged: (s) => ref.read(themeModeProvider.notifier).set(s.first),
-                ),
-                icon: Icons.palette_outlined,
-              ),
-              section(
-                'Data on this device',
-                '${sessions.length} agent session${sessions.length == 1 ? '' : 's'} · ${servers.length} server${servers.length == 1 ? '' : 's'}. '
-                    'Keys, tokens and server secrets live in the system keychain; nothing is sent anywhere except the services you connect.',
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: sessions.isEmpty ? null : () => ref.read(agentSessionsProvider.notifier).clearAll(),
-                      icon: const Icon(Icons.history_toggle_off_rounded),
-                      label: const Text('Clear agent history'),
+              RuledList(
+                children: [
+                  _Row(
+                    icon: Icons.auto_awesome_rounded,
+                    title: 'AI model',
+                    value: ai?.isReady ?? false ? '${ai!.active.info.name} · ${ai.active.model}' : 'Not connected',
+                    attention: !(ai?.isReady ?? false),
+                    onTap: () => sheet('AI model', ProviderEditor(onSaved: () => Navigator.maybePop(context))),
+                  ),
+                  _Row(
+                    icon: Icons.hub_outlined,
+                    title: 'GitHub',
+                    value: github == null ? 'Not linked (optional)' : 'Signed in as ${github.user.login}',
+                    onTap: () => sheet('GitHub', const GitHubConnect()),
+                  ),
+                  _Row(
+                    icon: Icons.radar_rounded,
+                    title: 'Incident autopilot',
+                    value: 'Investigate new incidents read-only',
+                    trailing: Switch(
+                      value: ref.watch(autopilotEnabledProvider),
+                      onChanged: (v) => ref.read(autopilotEnabledProvider.notifier).set(v),
                     ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: p.danger),
-                      onPressed: () async {
-                        final ok = await confirm(
-                          context,
-                          title: 'Reset Slash?',
-                          message: 'Removes every key, token, server, session and preference from this device. This cannot be undone.',
-                          confirmLabel: 'Reset everything',
-                          destructive: true,
-                        );
-                        if (!ok) return;
-                        await ref.read(vaultProvider).wipe();
-                        await ref.read(prefsProvider).clear();
-                        ref
-                          ..invalidate(aiSettingsProvider)
-                          ..invalidate(githubSessionProvider)
-                          ..invalidate(workspaceProvider)
-                          ..invalidate(serversProvider)
-                          ..invalidate(agentSessionsProvider)
-                          ..invalidate(themeModeProvider);
-                        if (context.mounted) context.go(Routes.onboarding);
-                      },
-                      icon: const Icon(Icons.restart_alt_rounded),
-                      label: const Text('Reset everything'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.md),
+              SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
+                  ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
+                  ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined), label: Text('System')),
+                ],
+                selected: {theme},
+                onSelectionChanged: (s) => ref.read(themeModeProvider.notifier).set(s.first),
+              ),
+              const SizedBox(height: Space.md),
+              RuledList(
+                children: [
+                  _Row(
+                    icon: Icons.shield_outlined,
+                    title: 'Data on this device',
+                    value:
+                        '${sessions.length} session${sessions.length == 1 ? '' : 's'} · ${servers.length} server${servers.length == 1 ? '' : 's'}',
+                    onTap: () => sheet(
+                      'Data on this device',
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Keys, tokens and server secrets live in the system keychain. '
+                            'Nothing is sent anywhere except the services you connect.',
+                            style: TextStyle(color: p.textMuted),
+                          ),
+                          const SizedBox(height: Space.md),
+                          OutlinedButton.icon(
+                            onPressed: sessions.isEmpty
+                                ? null
+                                : () {
+                                    ref.read(agentSessionsProvider.notifier).clearAll();
+                                    Navigator.maybePop(context);
+                                  },
+                            icon: const Icon(Icons.history_toggle_off_rounded),
+                            label: const Text('Clear agent history'),
+                          ),
+                          const SizedBox(height: Space.sm),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(foregroundColor: p.danger),
+                            onPressed: () async {
+                              await Navigator.maybePop(context);
+                              await reset();
+                            },
+                            icon: const Icon(Icons.restart_alt_rounded),
+                            label: const Text('Reset everything'),
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-                icon: Icons.shield_outlined,
+                  ),
+                ],
               ),
               Padding(
                 padding: const EdgeInsets.only(top: Space.sm),
@@ -158,6 +167,50 @@ class SettingsPage extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.icon, required this.title, required this.value, this.onTap, this.trailing, this.attention = false});
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool attention;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: p.accent),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SlashTheme.mono(size: 11.5, color: attention ? p.warning : p.textFaint),
+                  ),
+                ],
+              ),
+            ),
+            trailing ?? Icon(Icons.chevron_right_rounded, color: p.textFaint),
+          ],
         ),
       ),
     );
