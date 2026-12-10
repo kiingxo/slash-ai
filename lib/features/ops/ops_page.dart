@@ -52,6 +52,12 @@ class _OpsPageState extends ConsumerState<OpsPage> with SingleTickerProviderStat
           ? 'Monitor and operate over SSH'
           : '${servers.length} server${servers.length == 1 ? '' : 's'} · ${runbooks.length} runbook${runbooks.length == 1 ? '' : 's'}',
       actions: [
+        if (servers.length > 1)
+          IconButton(
+            tooltip: 'Fleet run',
+            onPressed: () => context.go(Routes.fleetRun),
+            icon: const Icon(Icons.terminal_rounded),
+          ),
         const AlertsButton(),
         if (!context.isCompact && showFab)
           Padding(
