@@ -218,7 +218,17 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
   );
 
   Future<void> _activate(_Item item) async {
-    if (item.completion != null) {
+    final typed = _input.text;
+    final completion = item.completion;
+    // Already completed: run what was typed, with or without arguments.
+    if (completion != null && (typed.startsWith(completion) || typed.trim() == completion.trim())) {
+      final navigator = Navigator.of(context);
+      final rootContext = navigator.context;
+      navigator.pop();
+      if (rootContext.mounted) await runInput(rootContext, ref, typed.trim());
+      return;
+    }
+    if (completion != null) {
       _input.text = item.completion!;
       _input.selection = TextSelection.collapsed(offset: _input.text.length);
       _focus.requestFocus();
