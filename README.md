@@ -1,88 +1,96 @@
 # /slash
 
-An AI command center for your code and your servers.
+Slash is an app for keeping an eye on your Linux servers from your phone.
 
-Slash 2 is a ground-up rebuild: a real tool-using agent instead of single-shot prompts, one staged changeset shared by every surface, line-level AI code review, CI diagnosis from logs, and a multi-server ops console with a real terminal. It runs on iOS, Android, macOS and the web from one Flutter codebase.
+Add a server once over SSH and you get its live numbers, a terminal, its logs and a security check in one place. When something looks off, describe it in plain words and the agent goes and looks. It can read whatever it likes, but nothing that changes the server runs until you say yes.
 
-## Highlights
+<p align="center">
+  <img src="docs/screens/live.gif" width="300" alt="A server streaming live CPU, memory and network, then the security check opening">
+</p>
 
-- **Agent** with three modes:
-  - **Build** reads your repo, searches code, edits files and stages everything for review.
-  - **Ask** explains code, CI and history without touching anything.
-  - **Ops** inspects servers over SSH.
+## A quick look
 
-  Reads run in parallel. Anything live, such as running a command or posting a comment, waits for your approval inline.
-- **Ship**: review every staged file as a diff, revert per file, then commit to a new branch and open a (draft) pull request in one atomic commit. The AI drafts the commit message and PR description.
-- **Pull requests**:
-  - Inbox of review requests, your PRs and the active repo.
-  - **AI review** whose findings are anchored to diff lines, validated against hunk headers and posted as one GitHub review.
-  - Approve, request changes and merge in-app.
-- **Issues**: triage, label filters, AI-drafted issues from a rough note, and **Fix with agent** in one tap.
-- **Actions**: workflow runs and jobs with step logs. Rerun, cancel or dispatch, plus **AI diagnosis** of failed runs that suggests a fix you can hand to the agent.
-- **Code**: browse any branch, edit with syntax highlighting, and ask for AI edits on the open file. Edits land in the same staged changeset the agent uses.
-- **Servers**: a fleet of VPS profiles with trust-on-first-use host-key pinning and live CPU, memory and disk sparklines. Also containers, systemd services, processes, log tailing, an xterm terminal and reusable runbooks.
-- **Insights**: repo health over 24 hours or 7 days, with an AI summary and PDF export.
-- **Command palette** (`⌘K` or `/`): `/fix 123`, `/review 45`, `/diagnose`, `/ssh prod`, `/logs prod nginx`, `/model`, `/theme` and more.
-- **Today**: one dashboard for review requests, failing CI, server alerts and your GitHub inbox.
+<table>
+  <tr>
+    <td><img src="docs/screens/today.png" alt="Today"></td>
+    <td><img src="docs/screens/server.png" alt="A server"></td>
+    <td><img src="docs/screens/security.png" alt="Security check"></td>
+  </tr>
+  <tr>
+    <td align="center">Today</td>
+    <td align="center">A server</td>
+    <td align="center">Security check</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screens/sentinel.png" alt="Sentinel"></td>
+    <td><img src="docs/screens/agent.png" alt="Agent"></td>
+    <td><img src="docs/screens/kit.png" alt="Kit"></td>
+  </tr>
+  <tr>
+    <td align="center">Sentinel</td>
+    <td align="center">Agent</td>
+    <td align="center">Kit</td>
+  </tr>
+</table>
+
+## What you can do
+
+**Watch your servers.** Fleet lists every server with its CPU, memory and disk. Open one and it streams the numbers every second, along with network traffic and the busiest processes. Each server also has:
+
+- a terminal
+- containers and services
+- log tailing
+- a disk usage breakdown
+- cron jobs and timers
+- SSH tunnels
+- a record of every command Slash ran there
+
+**Check how exposed a server is.** The security check scores the server and tells you what to fix: pending updates, password logins, open ports, unknown SSH keys. It only reads. If you want the fixes made, hand the list to the agent.
+
+**Let it keep watch.** Sentinel runs on the server itself, so it keeps working when your phone is off. You set rules for disk, CPU, memory, failed services, dead containers, certificates, and so on. When one trips, it opens an incident and tells you on Slack, Teams, Discord, Telegram, ntfy, PagerDuty or a webhook. If you add a model key, it also has a first look at the cause before it pings you.
+
+**Ask the agent.** Type something like "why is web-1 slow?" or "check every server and fix what's wrong". In Ops mode it works on your servers over SSH. In Build mode it works on your GitHub repos. In Ask mode it only answers questions. Reads run straight away; anything that changes something waits for you. You can also pass a job to Claude Code, Codex or Gemini CLI running on the server.
+
+**Repeat the boring bits.** Runbooks are saved lists of commands you can run on any server with one tap.
+
+**Reach for a tool.** Kit has the small things you end up googling: DNS, HTTP and TLS checks, open ports, whois, ping, traceroute, JWT and encoding helpers, CIDR maths, cron syntax and a secret generator. Most of them run from your phone or from one of your servers.
+
+**Jump anywhere.** Tap the `/` button and type a command like `/ssh web-1`, `/incident web-1 disk full` or `/dns example.com`, or just say what you want.
+
+The GitHub side from the first version is still here under Build: pull requests with AI review, issues, Actions logs with failure diagnosis, and a code browser.
+
+## slashd
+
+Slash works with nothing but SSH. If you let it, it also installs `slashd` on the server. `slashd` is a small Rust program that powers the live stream, Sentinel, the change history and a read-only MCP server for coding agents. The app talks to it through the same SSH connection, so it never opens a port. The source is in [native/slashd](native/slashd).
 
 ## Models
 
-Bring any provider:
+Use whichever you like: Anthropic, OpenAI, OpenRouter, Gemini, Ollama, or anything that speaks the OpenAI API. Keys, tokens and SSH secrets stay in the device keychain and only go to the service they belong to.
 
-| Provider | Notes |
-|---|---|
-| Anthropic | Claude Opus 5.5 by default. Adaptive thinking, effort control and server-side refusal fallbacks are on. |
-| OpenAI | Chat Completions, with reasoning effort on reasoning models |
-| OpenRouter | Hundreds of models behind one key |
-| Google Gemini | OpenAI-compatible endpoint |
-| Ollama | Local models, no key |
-| Custom | Any OpenAI-compatible server: Groq, Together, LM Studio, vLLM… |
-
-Keys, tokens and SSH secrets are stored in the platform keychain and are only sent to the service they belong to.
-
-## Getting started
+## Running it
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-GitHub sign-in uses the device flow when you build with an OAuth App client id:
+To sign in to GitHub with the device flow, build with an OAuth App client id:
 
 ```bash
 flutter run --dart-define=GITHUB_OAUTH_CLIENT_ID=your_client_id
 ```
 
-Without one, Slash asks for a personal access token with `repo`, `workflow`, `read:user` and `notifications` scopes.
+Without one, Slash asks for a personal access token instead. It runs on iOS, Android, macOS and the web, but there's no SSH in the browser.
 
-To run in the browser:
-
-```bash
-flutter run -d chrome
-```
-
-SSH is unavailable on the web.
-
-## Architecture
-
-```
-lib/
-  core/        storage (keychain vault, prefs), SSE, diffing, fuzzy search, formatting
-  design/      tokens, themes and shared widgets (panels, charts, code and diff views, markdown)
-  ai/          provider-neutral LLM layer, Anthropic and OpenAI-compatible clients, agent loop, tools
-  github/      REST client (incl. atomic multi-file commits), models, device flow, session state
-  ops/         SSH connections, probes and parsers, telemetry polling, runbooks
-  commands/    slash-command registry and palette
-  features/    one folder per screen: home, agent, code, pulls, issues, actions, ops, insights, changes, settings
-```
-
-State is Riverpod 3 and navigation is go_router with a stateful shell. The agent loop is provider-agnostic: tools declare a risk level (`read`, `stage` or `live`), and only `live` tools need approval.
+To rebuild `slashd`, see [native/slashd/README.md](native/slashd/README.md).
 
 ## Tests
 
 ```bash
 flutter test
 ```
+
+The first version of Slash, which was mostly about code, lives on the [`slash-1`](../../tree/slash-1) branch.
 
 ## License
 
