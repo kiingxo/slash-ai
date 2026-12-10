@@ -15,8 +15,6 @@ import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../agent/agent_state.dart';
 import '../agent/agent_widgets.dart';
-import '../changes/changes_state.dart';
-import '../shell/page_scaffold.dart';
 import '../shell/workspace_picker.dart';
 
 final reviewRequestsProvider = FutureProvider.autoDispose<List<PullRequest>>((ref) async {
@@ -51,14 +49,12 @@ Tone runTone(RunStatus s) => switch (s) {
   _ => Tone.neutral,
 };
 
-String _greeting(DateTime now) => switch (now.hour) {
-  < 5 => 'Working late',
-  < 12 => 'Good morning',
-  < 18 => 'Good afternoon',
-  _ => 'Good evening',
-};
+const _weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
-/// "Today": everything that needs attention across code, CI and servers.
+String _dateLabel(DateTime d) => '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
+
+/// "Today": what needs you across code, CI and servers, then everything else.
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -76,106 +72,200 @@ class HomePage extends ConsumerWidget {
     final session = ref.watch(githubSessionProvider).value;
     final ai = ref.watch(aiSettingsProvider).value;
     final ws = ref.watch(workspaceProvider);
-    final staged = ref.watch(stagedCountProvider);
     final p = context.palette;
 
-    final cards = <Widget>[
-      if (session != null) const _ReviewCard(),
-      if (ws != null) const _CiCard(),
-      const _ServersCard(),
-      if (session != null) const _MyPullsCard(),
-      const _SessionsCard(),
-      if (session != null) const _InboxCard(),
-    ];
+    final reviews = ref.watch(reviewRequestsProvider).value ?? const <PullRequest>[];
+    final runs = ref.watch(workspaceRunsProvider).value ?? const <WorkflowRun>[];
+    final failing = _latestFailures(runs);
+    final servers = ref.watch(serversProvider);
+    final needs = failing.length + reviews.length;
+    final needsAi = !(ai?.isReady ?? false);
+    final needsGitHub = session == null;
 
-    return PageScaffold(
-      title: 'Today',
-      actions: [
-        IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => context.push(Routes.settings)),
-      ],
-      body: RefreshIndicator(
-        onRefresh: () => _refresh(ref),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final columns = box.maxWidth >= Breakpoints.expanded ? 3 : box.maxWidth >= 760 ? 2 : 1;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xxl),
-              children: [
-                Text(
-                  '${_greeting(DateTime.now())}${session == null ? '' : ', ${session.user.display.split(' ').first}'}',
-                  style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: Space.xs),
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (session != null) const WorkspaceChip(),
-                    if (staged > 0)
-                      ActionChip(
-                        avatar: Icon(Icons.layers_rounded, size: 16, color: p.accent),
-                        label: Text('$staged staged'),
-                        onPressed: () => context.push(Routes.changes),
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: p.accent,
+          backgroundColor: p.surface,
+          onRefresh: () => _refresh(ref),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, Space.md, 18, Space.xxl),
+                children: [
+                  Row(
+                    children: [
+                      const SlashMark(size: 30),
+                      const SizedBox(width: 10),
+                      Expanded(child: session == null ? const SizedBox.shrink() : const Align(alignment: Alignment.centerLeft, child: WorkspaceChip())),
+                      const SizedBox(width: 10),
+                      _AccountButton(user: session?.user),
+                    ],
+                  ),
+                  const SizedBox(height: Space.lg),
+                  _Ticker(reviews: reviews.length, failing: failing.length, servers: servers),
+                  const SizedBox(height: 20),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '/ today · ', style: TextStyle(color: p.accent)),
+                      TextSpan(text: _dateLabel(DateTime.now()).toUpperCase(), style: TextStyle(color: p.accent)),
+                    ]),
+                    style: SlashTheme.label(p),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                        text: needsAi || needsGitHub
+                            ? 'Let’s get you set up.'
+                            : needs == 0
+                            ? 'Nothing needs you.'
+                            : '${needs == 1 ? 'One thing needs' : '${_word(needs)} things need'} you.',
+                      ),
+                      TextSpan(
+                        text: needsAi || needsGitHub ? '\nTwo minutes, then it runs itself.' : '\nThe rest is handled.',
+                        style: TextStyle(color: p.textFaint),
+                      ),
+                    ]),
+                    style: context.text.headlineMedium?.copyWith(fontSize: 30, height: 1.1),
+                  ),
+                  const SizedBox(height: 20),
+                  if (needsAi || needsGitHub) ...[
+                    _SetupCard(needsAi: needsAi, needsGitHub: needsGitHub),
+                    const SizedBox(height: Space.lg),
+                  ],
+                  const _AskBar(),
+                  if (needs > 0) ...[
+                    const SectionHeader('needs you', padding: EdgeInsets.fromLTRB(2, 22, 2, 10)),
+                    for (final run in failing.take(2))
+                      _AttentionCard(
+                        leading: const _Dot(tone: Tone.danger),
+                        title: run.name,
+                        meta: 'failed · ${run.branch} · #${run.runNumber} · ${timeAgo(run.createdAt)}',
+                        primary: ('Diagnose', () => context.go('${Routes.run(ws!.ref, run.id)}?diagnose=1')),
+                        secondary: ('Logs', () => context.go(Routes.run(ws!.ref, run.id))),
+                        outlinedPrimary: false,
+                      ),
+                    for (final pr in reviews.take(3))
+                      _AttentionCard(
+                        leading: Avatar(url: pr.author.avatarUrl, name: pr.author.login, size: 26),
+                        title: pr.title,
+                        meta: '#${pr.number} · ${pr.repo.name} · ${timeAgo(pr.updatedAt)}',
+                        diff: (pr.additions, pr.deletions),
+                        primary: ('Review with AI', () => context.go('${Routes.pull(pr.repo, pr.number)}?review=1')),
+                        secondary: ('Open', () => context.go(Routes.pull(pr.repo, pr.number))),
+                        outlinedPrimary: true,
                       ),
                   ],
-                ),
-                if (session == null || !(ai?.isReady ?? false)) ...[
-                  const SizedBox(height: Space.md),
-                  _SetupBanner(needsAi: !(ai?.isReady ?? false), needsGitHub: session == null),
+                  _FleetStrip(servers: servers),
+                  const _JumpRow(),
+                  const _SessionsSection(),
+                  if (session != null) const _InboxSection(),
                 ],
-                const SizedBox(height: Space.lg),
-                const _AskBar(),
-                const SizedBox(height: Space.md),
-                const _QuickActions(),
-                const SizedBox(height: Space.lg),
-                _Grid(columns: columns, children: cards),
-              ],
-            );
-          },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static List<WorkflowRun> _latestFailures(List<WorkflowRun> runs) {
+    final seen = <String>{};
+    final out = <WorkflowRun>[];
+    for (final r in runs) {
+      if (!seen.add(r.name)) continue;
+      if (r.status == RunStatus.failure) out.add(r);
+    }
+    return out;
+  }
+
+  static String _word(int n) => switch (n) {
+    2 => 'Two',
+    3 => 'Three',
+    4 => 'Four',
+    5 => 'Five',
+    _ => '$n',
+  };
+}
+
+class _AccountButton extends StatelessWidget {
+  const _AccountButton({this.user});
+
+  final GhUser? user;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Settings',
+      child: InkResponse(
+        onTap: () => context.push(Routes.settings),
+        radius: 24,
+        child: SizedBox.square(
+          dimension: kTouch,
+          child: Center(
+            child: user == null
+                ? Icon(Icons.tune_rounded, color: context.palette.textMuted)
+                : Avatar(url: user!.avatarUrl, name: user!.login, size: 34),
+          ),
         ),
       ),
     );
   }
 }
 
-class _Grid extends StatelessWidget {
-  const _Grid({required this.columns, required this.children});
+class _Dot extends StatelessWidget {
+  const _Dot({required this.tone});
 
-  final int columns;
-  final List<Widget> children;
+  final Tone tone;
 
   @override
-  Widget build(BuildContext context) {
-    if (columns == 1) {
-      return Column(
-        children: [
-          for (final (i, c) in children.indexed)
-            Padding(padding: const EdgeInsets.only(bottom: Space.md), child: _animate(c, i)),
-        ],
-      );
-    }
-    final cols = List.generate(columns, (_) => <Widget>[]);
-    for (final (i, c) in children.indexed) {
-      cols[i % columns].add(Padding(padding: const EdgeInsets.only(bottom: Space.md), child: _animate(c, i)));
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, col) in cols.indexed) ...[
-          if (i > 0) const SizedBox(width: Space.md),
-          Expanded(child: Column(children: col)),
-        ],
-      ],
-    );
-  }
-
-  Widget _animate(Widget c, int i) =>
-      c.animate().fadeIn(duration: 260.ms, delay: (40 * i).ms).slideY(begin: 0.03, end: 0, curve: Motion.curve);
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6, left: 2, right: 2),
+    child: Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: tone.color(context.palette))),
+  );
 }
 
-class _SetupBanner extends StatelessWidget {
-  const _SetupBanner({required this.needsAi, required this.needsGitHub});
+/// One-line mono status strip under the header.
+class _Ticker extends ConsumerWidget {
+  const _Ticker({required this.reviews, required this.failing, required this.servers});
+
+  final int reviews;
+  final int failing;
+  final List<ServerProfile> servers;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    var up = 0;
+    for (final s in servers.take(6)) {
+      final t = ref.watch(telemetryProvider(s.id));
+      if (t.snapshot != null && t.error == null) up++;
+    }
+    TextSpan item(Color c, String text) => TextSpan(children: [
+      TextSpan(text: '● ', style: TextStyle(color: c)),
+      TextSpan(text: text),
+      const TextSpan(text: '    '),
+    ]);
+    return Text.rich(
+      TextSpan(children: [
+        item(reviews > 0 ? p.accent : p.textFaint, '$reviews review${reviews == 1 ? '' : 's'}'),
+        item(failing > 0 ? p.danger : p.success, failing > 0 ? '$failing failing' : 'ci green'),
+        if (servers.isNotEmpty) item(up == servers.take(6).length ? p.success : p.warning, '$up/${servers.take(6).length} up'),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.fade,
+      softWrap: false,
+      style: SlashTheme.mono(size: 11.5, color: p.textMuted, height: 1.2),
+    );
+  }
+}
+
+class _SetupCard extends StatelessWidget {
+  const _SetupCard({required this.needsAi, required this.needsGitHub});
 
   final bool needsAi;
   final bool needsGitHub;
@@ -183,21 +273,39 @@ class _SetupBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Panel(
-      color: p.accentSoft,
-      borderColor: p.accent.withValues(alpha: 0.35),
+    Widget step(int n, String title, String body, bool todo) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.bolt_rounded, color: p.accent),
-          const SizedBox(width: Space.sm),
+          Text('0$n', style: SlashTheme.mono(size: 12, color: todo ? p.accent : p.textFaint, height: 1.4)),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(switch ((needsAi, needsGitHub)) {
-              (true, true) => 'Connect an AI model and sign in to GitHub to unlock everything.',
-              (true, false) => 'Connect an AI model to unlock agents, reviews and diagnosis.',
-              _ => 'Sign in to GitHub to work with your repositories.',
-            }),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: todo ? p.text : p.textFaint, decoration: todo ? null : TextDecoration.lineThrough)),
+                const SizedBox(height: 2),
+                Text(body, style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4)),
+              ],
+            ),
           ),
-          TextButton(onPressed: () => context.push(Routes.settings), child: const Text('Set up')),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border.all(color: p.borderStrong),
+        borderRadius: const BorderRadius.all(Radii.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          step(1, 'Connect a model', 'Claude, GPT, Gemini, OpenRouter or a local model.', needsAi),
+          step(2, 'Sign in to GitHub', 'Repos, pull requests, issues and Actions.', needsGitHub),
+          FilledButton(onPressed: () => context.push(Routes.settings), child: const Text('Set up')),
         ],
       ),
     );
@@ -216,247 +324,158 @@ class _AskBarState extends ConsumerState<_AskBar> {
 
   @override
   Widget build(BuildContext context) {
-    return Panel(
-      padding: const EdgeInsets.all(Space.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ModePicker(value: _mode, onChanged: (m) => setState(() => _mode = m)),
-          const SizedBox(height: Space.sm),
-          Composer(
-            hint: 'Ask Slash to build, explain or fix something…  (/ for commands)',
-            onSubmit: (text) {
-              if (ref.read(llmProvider) == null) {
-                showToast(context, 'Add an AI provider in Settings first.', tone: Tone.warning);
-                return;
-              }
-              final id = startAgent(ref, mode: _mode, prompt: text);
-              context.go(Routes.agentSession(id));
-            },
-            onCommand: (text) => runInput(context, ref, text),
-          ),
-        ],
-      ),
+    return Composer(
+      header: ModePicker(value: _mode, onChanged: (m) => setState(() => _mode = m)),
+      hint: switch (_mode) {
+        AgentMode.build => 'Describe a change or a bug…',
+        AgentMode.ask => 'Ask about code, CI, history…',
+        AgentMode.ops => 'Describe a server symptom…',
+      },
+      onSubmit: (text) {
+        if (ref.read(llmProvider) == null) {
+          showToast(context, 'Add an AI provider in Settings first.', tone: Tone.warning);
+          return;
+        }
+        final id = startAgent(ref, mode: _mode, prompt: text);
+        context.go(Routes.agentSession(id));
+      },
+      onCommand: (text) => runInput(context, ref, text),
     );
   }
 }
 
-class _QuickActions extends ConsumerWidget {
-  const _QuickActions();
+/// A thing that needs a decision, with its two likely actions.
+class _AttentionCard extends StatelessWidget {
+  const _AttentionCard({
+    required this.leading,
+    required this.title,
+    required this.meta,
+    required this.primary,
+    required this.secondary,
+    required this.outlinedPrimary,
+    this.diff,
+  });
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final actions = [
-      (Icons.search_rounded, 'Command palette', () => showCommandPalette(context)),
-      (Icons.code_rounded, 'Browse code', () => context.go(Routes.code)),
-      (Icons.merge_type_rounded, 'Pull requests', () => context.go(Routes.pulls)),
-      (Icons.play_circle_outline_rounded, 'Actions', () => context.go(Routes.actions)),
-      (Icons.terminal_rounded, 'Servers', () => context.go(Routes.ops)),
-      (Icons.insights_rounded, 'Insights', () => context.go(Routes.insights)),
-    ];
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: actions.length,
-        separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-        itemBuilder: (context, i) {
-          final (icon, label, onTap) = actions[i];
-          return ActionChip(avatar: Icon(icon, size: 16), label: Text(label), onPressed: onTap);
-        },
-      ),
-    );
-  }
-}
-
-/// Card shell with a title, count, "see all" and body.
-class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.icon, required this.child, this.count, this.onMore});
-
+  final Widget leading;
   final String title;
-  final IconData icon;
-  final Widget child;
-  final int? count;
-  final VoidCallback? onMore;
+  final String meta;
+  final (int, int)? diff;
+  final (String, VoidCallback) primary;
+  final (String, VoidCallback) secondary;
+  final bool outlinedPrimary;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Panel(
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, Space.xs, Space.xs),
-            child: Row(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: p.surface,
+          border: Border.all(color: p.border),
+          borderRadius: const BorderRadius.all(Radii.lg),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 18, color: p.accent),
-                const SizedBox(width: Space.sm),
-                Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600))),
-                if (count != null && count! > 0) Pill('$count'),
-                if (onMore != null)
-                  IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.arrow_forward_rounded, size: 18), onPressed: onMore),
+                leading,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
+                      const SizedBox(height: 3),
+                      Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: meta),
+                          if (diff != null) ...[
+                            TextSpan(text: '  +${diff!.$1}', style: TextStyle(color: p.success)),
+                            TextSpan(text: ' −${diff!.$2}', style: TextStyle(color: p.danger)),
+                          ],
+                        ]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SlashTheme.mono(size: 11.5, color: p.textFaint, height: 1.3),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ),
-          child,
-        ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: outlinedPrimary
+                      ? OutlinedButton(
+                          style: OutlinedButton.styleFrom(foregroundColor: p.accent, side: BorderSide(color: p.accent)),
+                          onPressed: primary.$2,
+                          child: Text(primary.$1),
+                        )
+                      : FilledButton(onPressed: primary.$2, child: Text(primary.$1)),
+                ),
+                const SizedBox(width: Space.sm),
+                OutlinedButton(onPressed: secondary.$2, child: Text(secondary.$1)),
+              ],
+            ),
+          ],
+        ),
       ),
-    );
+    ).animate().fadeIn(duration: 240.ms).slideY(begin: 0.04, end: 0, curve: Motion.curve);
   }
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty(this.text);
+class _FleetStrip extends StatelessWidget {
+  const _FleetStrip({required this.servers});
 
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Space.md, Space.xs, Space.md, Space.md),
-    child: Text(text, style: TextStyle(color: context.palette.textFaint)),
-  );
-}
-
-class _AsyncList<T> extends StatelessWidget {
-  const _AsyncList({required this.value, required this.empty, required this.item, this.max = 5});
-
-  final AsyncValue<List<T>> value;
-  final String empty;
-  final Widget Function(T) item;
-  final int max;
-
-  @override
-  Widget build(BuildContext context) => switch (value) {
-    AsyncData(:final value) when value.isEmpty => _Empty(empty),
-    AsyncData(:final value) => Column(children: [for (final v in value.take(max)) item(v), const SizedBox(height: Space.xs)]),
-    AsyncError(:final error) => _Empty('Could not load: $error'),
-    _ => const Padding(padding: EdgeInsets.all(Space.md), child: LinearProgressIndicator(minHeight: 2)),
-  };
-}
-
-class _PullRow extends StatelessWidget {
-  const _PullRow(this.pr);
-
-  final PullRequest pr;
+  final List<ServerProfile> servers;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return ListTile(
-      dense: true,
-      leading: Avatar(url: pr.author.avatarUrl, name: pr.author.login, size: 26),
-      title: Text(pr.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${pr.repo.fullName} #${pr.number} · ${timeAgo(pr.updatedAt)}', style: TextStyle(color: p.textMuted, fontSize: 12)),
-      onTap: () => context.go(Routes.pull(pr.repo, pr.number)),
-    );
-  }
-}
-
-class _ReviewCard extends ConsumerWidget {
-  const _ReviewCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(reviewRequestsProvider);
-    return _Card(
-      title: 'Needs your review',
-      icon: Icons.rate_review_outlined,
-      count: value.value?.length,
-      onMore: () => context.go(Routes.pulls),
-      child: _AsyncList(value: value, empty: 'No review requests. Nice.', item: (pr) => _PullRow(pr)),
-    );
-  }
-}
-
-class _MyPullsCard extends ConsumerWidget {
-  const _MyPullsCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(myPullsProvider);
-    return _Card(
-      title: 'Your pull requests',
-      icon: Icons.merge_type_rounded,
-      count: value.value?.length,
-      onMore: () => context.go(Routes.pulls),
-      child: _AsyncList(value: value, empty: 'Nothing open.', item: (pr) => _PullRow(pr)),
-    );
-  }
-}
-
-class _CiCard extends ConsumerWidget {
-  const _CiCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ws = ref.watch(workspaceProvider)!;
-    final value = ref.watch(workspaceRunsProvider);
-    final p = context.palette;
-    final failing = value.value?.where((r) => r.status == RunStatus.failure).length ?? 0;
-    return _Card(
-      title: 'CI · ${ws.ref.name}',
-      icon: Icons.play_circle_outline_rounded,
-      count: failing,
-      onMore: () => context.go(Routes.actions),
-      child: _AsyncList(
-        value: value,
-        empty: 'No workflow runs yet.',
-        item: (run) => ListTile(
-          dense: true,
-          leading: StatusDot(tone: runTone(run.status), pulse: run.status == RunStatus.running),
-          title: Text(run.title.isEmpty ? run.name : run.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${run.name} · ${run.branch} · ${timeAgo(run.createdAt)}', style: TextStyle(color: p.textMuted, fontSize: 12)),
-          trailing: run.status == RunStatus.failure
-              ? TextButton(
-                  onPressed: () => context.go('${Routes.run(ws.ref, run.id)}?diagnose=1'),
-                  child: const Text('Diagnose'),
-                )
-              : null,
-          onTap: () => context.go(Routes.run(ws.ref, run.id)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          'fleet',
+          padding: const EdgeInsets.fromLTRB(2, 22, 0, 6),
+          trailing: SectionLink(servers.isEmpty ? 'add' : 'all', onTap: () => context.go(Routes.ops)),
         ),
-      ),
+        if (servers.isEmpty)
+          Text('Add a VPS to watch health, tail logs and open a terminal.', style: TextStyle(color: p.textFaint))
+        else
+          Row(
+            children: [
+              for (final (i, s) in servers.take(3).indexed) ...[
+                if (i > 0) const SizedBox(width: Space.sm),
+                Expanded(child: _ServerMini(server: s)),
+              ],
+              for (var i = servers.length; i < 3 && servers.length < 3 && servers.length > 1; i++) ...[
+                const SizedBox(width: Space.sm),
+                const Expanded(child: SizedBox.shrink()),
+              ],
+            ],
+          ),
+      ],
     );
   }
 }
 
-class _ServersCard extends ConsumerWidget {
-  const _ServersCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final servers = ref.watch(serversProvider);
-    return _Card(
-      title: 'Servers',
-      icon: Icons.dns_outlined,
-      count: servers.length,
-      onMore: () => context.go(Routes.ops),
-      child: servers.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.md),
-              child: Row(
-                children: [
-                  Expanded(child: Text('Add a VPS to watch health, tail logs and run commands.', style: TextStyle(color: context.palette.textFaint))),
-                  TextButton(onPressed: () => context.go(Routes.ops), child: const Text('Add')),
-                ],
-              ),
-            )
-          : Column(children: [for (final s in servers.take(4)) _ServerRow(server: s), const SizedBox(height: Space.xs)]),
-    );
-  }
-}
-
-class _ServerRow extends ConsumerWidget {
-  const _ServerRow({required this.server});
+class _ServerMini extends ConsumerWidget {
+  const _ServerMini({required this.server});
 
   final ServerProfile server;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
     final t = ref.watch(telemetryProvider(server.id));
     final snap = t.snapshot;
-    final p = context.palette;
     final tone = t.error != null
         ? Tone.danger
         : snap == null
@@ -464,88 +483,201 @@ class _ServerRow extends ConsumerWidget {
         : snap.healthy
         ? Tone.success
         : Tone.warning;
-    return ListTile(
-      dense: true,
-      leading: StatusDot(tone: tone, pulse: snap == null && t.error == null),
-      title: Text(server.name),
-      subtitle: Text(
-        t.error != null
-            ? truncate(t.error!, 60)
-            : snap == null
-            ? 'Connecting…'
-            : snap.alerts.isNotEmpty
-            ? snap.alerts.first
-            : 'CPU ${snap.cpuPercent.round()}% · Mem ${snap.memPercent.round()}% · Disk ${snap.diskPercent.round()}%',
-        style: TextStyle(color: t.error != null ? p.danger : p.textMuted, fontSize: 12),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+    final c = tone == Tone.neutral ? p.textFaint : tone.color(p);
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radii.md), side: BorderSide(color: p.border)),
+      child: InkWell(
+        borderRadius: const BorderRadius.all(Radii.md),
+        onTap: () => context.go(Routes.server(server.id)),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  StatusDot(tone: tone, pulse: snap == null && t.error == null),
+                  const SizedBox(width: 2),
+                  Expanded(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5))),
+                ],
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 24,
+                child: t.cpu.length > 1 ? Sparkline(values: t.cpu, height: 24, max: 100, color: c) : Divider(color: p.border),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                t.error != null
+                    ? 'offline'
+                    : snap == null
+                    ? 'connecting'
+                    : 'cpu ${snap.cpuPercent.round()}%',
+                style: SlashTheme.mono(size: 10.5, color: t.error != null ? p.danger : p.textFaint, height: 1.2),
+              ),
+            ],
+          ),
+        ),
       ),
-      trailing: t.cpu.length > 1 ? SizedBox(width: 72, child: Sparkline(values: t.cpu, height: 24, max: 100)) : null,
-      onTap: () => context.go(Routes.server(server.id)),
     );
   }
 }
 
-class _SessionsCard extends ConsumerWidget {
-  const _SessionsCard();
+/// Destinations that don't have a tab.
+class _JumpRow extends StatelessWidget {
+  const _JumpRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final items = [
+      (Icons.code_rounded, 'Code', Routes.code),
+      (Icons.adjust_rounded, 'Issues', Routes.issues),
+      (Icons.play_circle_outline_rounded, 'CI', Routes.actions),
+      (Icons.insights_rounded, 'Insights', Routes.insights),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Row(
+        children: [
+          for (final (i, (icon, label, route)) in items.indexed) ...[
+            if (i > 0) const SizedBox(width: Space.sm),
+            Expanded(
+              child: Material(
+                color: p.canvas,
+                shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radii.md), side: BorderSide(color: p.border)),
+                child: InkWell(
+                  borderRadius: const BorderRadius.all(Radii.md),
+                  onTap: () => context.go(route),
+                  child: SizedBox(
+                    height: 60,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon, size: 19, color: p.textMuted),
+                        const SizedBox(height: 5),
+                        Text(label.toUpperCase(), style: SlashTheme.label(p, size: 9.5, color: p.textMuted)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Section with a hairline-ruled list body.
+class _RuledSection extends StatelessWidget {
+  const _RuledSection({required this.title, required this.children, this.onMore});
+
+  final String title;
+  final List<Widget> children;
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title,
+          padding: const EdgeInsets.fromLTRB(2, 22, 0, 6),
+          trailing: onMore == null ? null : SectionLink('all', onTap: onMore!),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(border: Border.all(color: p.border), borderRadius: const BorderRadius.all(Radii.lg)),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.all(Radii.lg),
+            child: Column(
+              children: [
+                for (final (i, c) in children.indexed) ...[
+                  if (i > 0) Divider(height: 1, color: p.border),
+                  c,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SessionsSection extends ConsumerWidget {
+  const _SessionsSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sessions = ref.watch(agentSessionsProvider);
-    return _Card(
-      title: 'Recent agent sessions',
-      icon: Icons.auto_awesome_rounded,
-      count: sessions.length,
+    if (sessions.isEmpty) return const SizedBox.shrink();
+    return _RuledSection(
+      title: 'agent sessions',
       onMore: () => context.go(Routes.agent),
-      child: sessions.isEmpty
-          ? const _Empty('Start one from the box above.')
-          : Column(
-              children: [
-                for (final s in sessions.take(4)) SessionTile(session: s, onTap: () => context.go(Routes.agentSession(s.id))),
-                const SizedBox(height: Space.xs),
-              ],
-            ),
+      children: [
+        for (final s in sessions.take(3))
+          SessionTile(session: s, compact: true, onTap: () => context.go(Routes.agentSession(s.id))),
+      ],
     );
   }
 }
 
-class _InboxCard extends ConsumerWidget {
-  const _InboxCard();
+class _InboxSection extends ConsumerWidget {
+  const _InboxSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(inboxProvider);
     final p = context.palette;
-    return _Card(
-      title: 'Inbox',
-      icon: Icons.notifications_none_rounded,
-      count: value.value?.length,
-      child: _AsyncList(
-        value: value,
-        empty: 'Inbox zero.',
-        max: 6,
-        item: (n) => ListTile(
-          dense: true,
-          leading: Icon(
-            switch (n.type) {
-              'PullRequest' => Icons.merge_type_rounded,
-              'Issue' => Icons.adjust_rounded,
-              'CheckSuite' => Icons.play_circle_outline_rounded,
-              'Release' => Icons.sell_outlined,
-              _ => Icons.notifications_none_rounded,
+    final items = ref.watch(inboxProvider).value ?? const <Notification>[];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return _RuledSection(
+      title: 'inbox',
+      children: [
+        for (final n in items.take(5))
+          InkWell(
+            onTap: () {
+              final number = n.number;
+              if (number == null) return;
+              context.go(n.type == 'PullRequest' ? Routes.pull(n.repo, number) : Routes.issue(n.repo, number));
             },
-            size: 18,
-            color: p.textMuted,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 52,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Pill(switch (n.type) {
+                        'PullRequest' => 'pr',
+                        'Issue' => 'issue',
+                        'CheckSuite' => 'ci',
+                        'Release' => 'rel',
+                        _ => 'note',
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(n.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 2),
+                        Text('${n.repo.name} · ${n.reason.replaceAll('_', ' ')}', style: SlashTheme.mono(size: 11, color: p.textFaint, height: 1.2)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          title: Text(n.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${n.repo.fullName} · ${n.reason.replaceAll('_', ' ')}', style: TextStyle(color: p.textMuted, fontSize: 12)),
-          onTap: () {
-            final number = n.number;
-            if (number == null) return;
-            context.go(n.type == 'PullRequest' ? Routes.pull(n.repo, number) : Routes.issue(n.repo, number));
-          },
-        ),
-      ),
+      ],
     );
   }
 }
