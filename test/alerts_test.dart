@@ -668,6 +668,8 @@ void main() {
     expect(find.text('Container api-gateway-service-worker down'), findsOneWidget);
     expect(find.text('Ack'), findsOneWidget);
 
+    await tester.tap(find.text('RULES'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('add →').first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -691,8 +693,9 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Slack ops'), 200);
+    await tester.tap(find.text('CHANNELS'));
     await tester.pumpAndSettle();
+    expect(find.text('Slack ops'), findsOneWidget);
     await tester.tap(find.text('add →').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Telegram'));

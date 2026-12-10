@@ -60,12 +60,60 @@ class AlertsPage extends ConsumerWidget {
         padding: EdgeInsets.fromLTRB(pad, Space.sm, pad, Space.xxl),
         children: [
           const _MonitorPanel(),
-          _IncidentsSection(serverId: serverId),
-          _RulesSection(serverId: serverId),
-          const _ChannelsSection(),
-          if (!kIsWeb) _WatchdogSection(servers: server == null ? servers : [server]),
+          const SizedBox(height: Space.md),
+          _AlertTabs(
+            serverId: serverId,
+            open: scopedActive.isNotEmpty,
+            servers: server == null ? servers : [server],
+          ),
         ],
       ),
+    );
+  }
+}
+
+enum _AlertTab { incidents, rules, channels, watchdog }
+
+/// One alerts section at a time, so the page stays short.
+class _AlertTabs extends StatefulWidget {
+  const _AlertTabs({required this.serverId, required this.open, required this.servers});
+
+  final String? serverId;
+  final bool open;
+  final List<ServerProfile> servers;
+
+  @override
+  State<_AlertTabs> createState() => _AlertTabsState();
+}
+
+class _AlertTabsState extends State<_AlertTabs> {
+  var _tab = _AlertTab.incidents;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LineTabs<_AlertTab>(
+          selected: _tab,
+          onSelect: (t) => setState(() => _tab = t),
+          tabs: [
+            LineTab(_AlertTab.incidents, 'Incidents', alert: widget.open),
+            const LineTab(_AlertTab.rules, 'Rules'),
+            const LineTab(_AlertTab.channels, 'Channels'),
+            if (!kIsWeb) const LineTab(_AlertTab.watchdog, 'Watchdog'),
+          ],
+        ),
+        KeyedSubtree(
+          key: ValueKey(_tab),
+          child: switch (_tab) {
+            _AlertTab.incidents => _IncidentsSection(serverId: widget.serverId),
+            _AlertTab.rules => _RulesSection(serverId: widget.serverId),
+            _AlertTab.channels => const _ChannelsSection(),
+            _AlertTab.watchdog => _WatchdogSection(servers: widget.servers),
+          },
+        ),
+      ],
     );
   }
 }

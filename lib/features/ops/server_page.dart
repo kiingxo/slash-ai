@@ -240,44 +240,19 @@ class _ServerTabsState extends State<_ServerTabs> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final s = widget.snapshot;
     final trouble = s.unhealthyContainers.length + s.failedServices.length;
-    Widget tab(_Tab t, String label, {bool alert = false}) {
-      final on = t == _tab;
-      return Expanded(
-        child: InkWell(
-          onTap: () => setState(() => _tab = t),
-          child: Container(
-            height: kTouch,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: on ? p.accent : p.border, width: on ? 2 : 1)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(label.toUpperCase(), style: SlashTheme.label(p, size: 10.5, color: on ? p.text : p.textFaint)),
-                if (alert) ...[
-                  const SizedBox(width: 4),
-                  Container(width: 6, height: 6, decoration: BoxDecoration(color: p.danger, shape: BoxShape.circle)),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            tab(_Tab.live, 'Live'),
-            tab(_Tab.agent, 'Agent'),
-            tab(_Tab.changes, 'Changes'),
-            tab(_Tab.workloads, 'Workloads', alert: trouble > 0),
+        LineTabs<_Tab>(
+          selected: _tab,
+          onSelect: (t) => setState(() => _tab = t),
+          tabs: [
+            const LineTab(_Tab.live, 'Live'),
+            const LineTab(_Tab.agent, 'Agent'),
+            const LineTab(_Tab.changes, 'Changes'),
+            LineTab(_Tab.workloads, 'Workloads', alert: trouble > 0),
           ],
         ),
         const SizedBox(height: Space.sm),
