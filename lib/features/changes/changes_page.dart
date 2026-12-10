@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -63,6 +65,8 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
   @override
   void initState() {
     super.initState();
+    // Pick up edits made in the on-device checkout since the last visit.
+    unawaited(ref.read(changesProvider.notifier).syncFromWorkspace());
     final ws = ref.read(workspaceProvider);
     _newBranch = ws == null || ws.branch == ws.repo.defaultBranch;
     _openPr = _newBranch;
@@ -167,7 +171,7 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
         number = opened.number;
       }
       final files = cs.length;
-      ref.read(changesProvider.notifier).clear();
+      await ref.read(changesProvider.notifier).markShipped();
       ref.invalidate(treeProvider);
       ref.invalidate(branchesProvider);
       setState(() => _shipped = _Shipped(sha: sha, branch: target, files: files, prUrl: url, prNumber: number, repo: ws.ref));
@@ -200,7 +204,7 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
             icon: const Icon(Icons.delete_sweep_outlined),
             onPressed: () async {
               final ok = await confirm(context, title: 'Discard all staged changes?', message: 'This cannot be undone.', destructive: true, confirmLabel: 'Discard');
-              if (ok) ref.read(changesProvider.notifier).clear();
+              if (ok) await ref.read(changesProvider.notifier).clear();
             },
           ),
       ],
@@ -208,7 +212,7 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
           ? EmptyState(
               icon: Icons.layers_clear_outlined,
               title: 'Nothing staged',
-              message: 'Edits from the agent and the editor land here for review before anything reaches GitHub.',
+              message: 'Edits from the agent, the workspace and the editor land here for review before anything reaches GitHub.',
               action: FilledButton.icon(
                 onPressed: () => context.go(Routes.agent),
                 icon: const Icon(Icons.auto_awesome_rounded),
@@ -235,10 +239,41 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
                     ],
                   );
                 }
-                return CustomScrollView(
-                  slivers: [
-                    SliverPadding(padding: const EdgeInsets.all(Space.lg), sliver: SliverToBoxAdapter(child: form)),
-                    SliverFillRemaining(hasScrollBody: true, child: files),
+                final p = context.palette;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xxl),
+                  children: [
+                    Text('/ STAGED · ${ws?.ref.name ?? ''}', style: SlashTheme.label(p, color: p.accent)),
+                    const SizedBox(height: 6),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: '${changes.length} '),
+                        TextSpan(text: changes.length == 1 ? 'file' : 'files', style: TextStyle(color: p.textFaint)),
+                      ]),
+                      style: context.text.headlineMedium?.copyWith(fontSize: 34),
+                    ),
+                    const SizedBox(height: 4),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: '+${cs.additions}', style: TextStyle(color: p.success)),
+                        const TextSpan(text: '  '),
+                        TextSpan(text: '−${cs.deletions}', style: TextStyle(color: p.danger)),
+                        TextSpan(text: '  ·  onto ${ws?.branch ?? 'base'}', style: TextStyle(color: p.textFaint)),
+                      ]),
+                      style: SlashTheme.mono(size: 12.5, color: p.textMuted),
+                    ),
+                    const SizedBox(height: Space.md),
+                    _FileList(
+                      changes: changes,
+                      expanded: _expanded,
+                      onToggle: (path) => setState(() => _expanded.contains(path) ? _expanded.remove(path) : _expanded.add(path)),
+                      onRevert: (path) => ref.read(changesProvider.notifier).revert(path),
+                      additions: cs.additions,
+                      deletions: cs.deletions,
+                      embedded: true,
+                    ),
+                    const SectionHeader('commit'),
+                    form,
                   ],
                 );
               },
@@ -249,14 +284,14 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
   Widget _shipForm(Workspace? ws) {
     final p = context.palette;
     final canPr = _newBranch;
-    return Panel(
-      padding: const EdgeInsets.all(Space.lg),
+    return Padding(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(child: Text('Commit', style: context.text.titleMedium)),
+              Expanded(child: Text('Message', style: SlashTheme.label(p))),
               TextButton.icon(
                 onPressed: _drafting ? null : _draftWithAi,
                 icon: _drafting
@@ -335,8 +370,11 @@ class _FileList extends StatelessWidget {
     required this.onRevert,
     required this.additions,
     required this.deletions,
+    this.embedded = false,
   });
 
+  /// Rendered inside another scroll view, without its own header.
+  final bool embedded;
   final List<FileChange> changes;
   final Set<String> expanded;
   final ValueChanged<String> onToggle;
@@ -348,16 +386,20 @@ class _FileList extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.xxl),
+      shrinkWrap: embedded,
+      physics: embedded ? const NeverScrollableScrollPhysics() : null,
+      padding: embedded ? EdgeInsets.zero : const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.xxl),
       children: [
-        Row(
-          children: [
-            Text('${changes.length} file${changes.length == 1 ? '' : 's'}', style: context.text.titleMedium),
-            const SizedBox(width: Space.sm),
-            DiffStat(additions: additions, deletions: deletions),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
+        if (!embedded) ...[
+          Row(
+            children: [
+              Text('${changes.length} file${changes.length == 1 ? '' : 's'}', style: context.text.titleMedium),
+              const SizedBox(width: Space.sm),
+              DiffStat(additions: additions, deletions: deletions),
+            ],
+          ),
+          const SizedBox(height: Space.sm),
+        ],
         for (final c in changes)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
@@ -375,8 +417,8 @@ class _FileList extends StatelessWidget {
                           Icon(expanded.contains(c.path) ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 18, color: p.textMuted),
                           const SizedBox(width: Space.xs),
                           Pill(
-                            c.isNew ? 'new' : c.isDeleted ? 'deleted' : 'modified',
-                            tone: c.isNew ? Tone.success : c.isDeleted ? Tone.danger : Tone.info,
+                            c.isNew ? 'new' : c.isDeleted ? 'del' : 'mod',
+                            tone: c.isNew ? Tone.success : c.isDeleted ? Tone.danger : Tone.accent,
                           ),
                           const SizedBox(width: Space.sm),
                           Expanded(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
@@ -119,6 +120,38 @@ class SshConnection {
     );
   }
 
+  /// Opens a long-lived exec channel (e.g. an RPC daemon on stdio).
+  Future<ExecChannel> channel(String command) async => ExecChannel._(await _client.execute(command));
+
+  /// Runs [command], optionally feeding [stdin], and returns raw bytes.
+  /// Used for file transfer, where output must not be decoded.
+  Future<RawCommandResult> runRaw(
+    String command, {
+    List<int>? stdin,
+    Duration timeout = const Duration(minutes: 2),
+  }) async {
+    final watch = Stopwatch()..start();
+    final session = await _client.execute(command);
+    final out = BytesBuilder(copy: false);
+    final err = BytesBuilder(copy: false);
+    final outDone = session.stdout.listen(out.add).asFuture<void>();
+    final errDone = session.stderr.listen(err.add).asFuture<void>();
+    if (stdin != null && stdin.isNotEmpty) session.write(Uint8List.fromList(stdin));
+    await session.stdin.close();
+    try {
+      await Future.wait([outDone, errDone, session.done]).timeout(timeout);
+    } on TimeoutException {
+      session.close();
+      throw SshException('Timed out after ${timeout.inSeconds}s');
+    }
+    return RawCommandResult(
+      exitCode: session.exitCode,
+      stdout: out.takeBytes(),
+      stderr: err.takeBytes(),
+      elapsed: watch.elapsed,
+    );
+  }
+
   Future<ServerSnapshot> snapshot() async {
     final r = await run('sh -c ${shellQuote(probeScript)}', timeout: const Duration(seconds: 30));
     return parseSnapshot(r.stdout);
@@ -175,6 +208,34 @@ class ShellSession {
       _session.resizeTerminal(width, height, pixelWidth, pixelHeight);
 
   void close() => _session.close();
+}
+
+/// A running remote process with open stdin/stdout.
+class ExecChannel {
+  ExecChannel._(this._session);
+
+  final SSHSession _session;
+
+  Stream<Uint8List> get stdout => _session.stdout;
+  Stream<Uint8List> get stderr => _session.stderr;
+  Future<void> get done => _session.done;
+  int? get exitCode => _session.exitCode;
+
+  void write(List<int> data) => _session.write(Uint8List.fromList(data));
+
+  void close() => _session.close();
+}
+
+class RawCommandResult {
+  const RawCommandResult({required this.exitCode, required this.stdout, required this.stderr, required this.elapsed});
+
+  final int? exitCode;
+  final Uint8List stdout;
+  final Uint8List stderr;
+  final Duration elapsed;
+
+  String get stdoutText => utf8.decode(stdout, allowMalformed: true);
+  String get stderrText => utf8.decode(stderr, allowMalformed: true);
 }
 
 /// Common actions, with names validated before they reach a shell.

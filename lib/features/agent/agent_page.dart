@@ -19,6 +19,7 @@ import '../changes/changes_state.dart';
 import '../shell/page_scaffold.dart';
 import 'agent_state.dart';
 import 'agent_widgets.dart';
+import 'env_picker.dart';
 
 /// Agent home: start a task, browse past sessions.
 class AgentHubPage extends ConsumerStatefulWidget {
@@ -29,7 +30,17 @@ class AgentHubPage extends ConsumerStatefulWidget {
 }
 
 class _AgentHubPageState extends ConsumerState<AgentHubPage> {
-  AgentMode _mode = AgentMode.build;
+  String? _target;
+
+  String? _defaultTarget() {
+    final servers = ref.read(serversProvider);
+    if (_mode == AgentMode.ops || ref.read(workspaceProvider) == null) {
+      return servers.isEmpty ? null : serverTarget(servers.first.id);
+    }
+    return workspaceTarget;
+  }
+
+  late AgentMode _mode = ref.read(serversProvider).isNotEmpty ? AgentMode.ops : AgentMode.build;
 
   void _start(String prompt) {
     if (ref.read(llmProvider) == null) {
@@ -37,7 +48,7 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
       context.push(Routes.settings);
       return;
     }
-    final id = startAgent(ref, mode: _mode, prompt: prompt);
+    final id = startAgent(ref, mode: _mode, prompt: prompt, target: _target ?? _defaultTarget());
     context.go(Routes.agentSession(id));
   }
 
@@ -62,8 +73,10 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
       ],
       AgentMode.ops => [
         if (servers.isNotEmpty) ...[
-          'Check the health of all my servers',
-          'Why is ${servers.first.name} slow?',
+          'Check the health of all my servers and fix what’s wrong',
+          'Why is ${servers.first.name} slow right now?',
+          'Audit ${servers.first.name}: open ports, SSH config, updates, failed units',
+          'Map ${servers.first.name}: what runs there, where configs and logs live',
           'Free up disk space safely on ${servers.first.name}',
         ] else
           'Add a server in Servers to use Ops mode',
@@ -103,6 +116,8 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
               const SizedBox(height: 6),
               Text(_mode.blurb, style: TextStyle(color: p.textMuted, height: 1.45)),
               const SizedBox(height: Space.lg),
+              EnvPicker(value: _target ?? _defaultTarget(), onChanged: (t) => setState(() => _target = t)),
+              const SizedBox(height: Space.md),
               Composer(
                 header: ModePicker(value: _mode, onChanged: (m) => setState(() => _mode = m)),
                 hint: switch (_mode) {
@@ -221,7 +236,7 @@ class _AgentChatPageState extends ConsumerState<AgentChatPage> {
 
     return PageScaffold(
       title: session.title,
-      subtitle: [session.mode.label, if (session.repo != null) '${session.repo}@${session.branch}'].join(' · '),
+      subtitle: [session.mode.label, _whereOf(ref, session)].join(' · '),
       showBack: true,
       actions: [
         PopupMenuButton<String>(
@@ -410,6 +425,16 @@ class _AgentChatPageState extends ConsumerState<AgentChatPage> {
     flush();
     return out;
   }
+}
+
+String _whereOf(WidgetRef ref, AgentSession session) {
+  final t = session.target;
+  if (t != null && t.startsWith('server:')) {
+    final sv = ref.read(serversProvider).where((s) => 'server:${s.id}' == t).firstOrNull;
+    if (sv != null) return 'on ${sv.name}';
+  }
+  if (t == workspaceTarget && session.repo != null) return '${session.repo}@${session.branch} · phone';
+  return session.repo == null ? 'no target' : '${session.repo}@${session.branch}';
 }
 
 class _UserBubble extends StatelessWidget {

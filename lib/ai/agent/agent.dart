@@ -167,8 +167,9 @@ class Agent {
       final call = calls[i];
       final tool = tools[call.name];
       final label = tool?.label(call.input) ?? call.name;
-      yield AgentToolStarted(call, label, tool?.risk ?? ToolRisk.read);
-      if (tool == null || tool.risk == ToolRisk.read) {
+      final risk = _riskOf(tool, call);
+      yield AgentToolStarted(call, label, risk);
+      if (tool == null || risk == ToolRisk.read) {
         pending[i] = _execute(call, tool, label);
       } else {
         // Let earlier reads settle before a side-effecting call, so actions
@@ -182,6 +183,15 @@ class Agent {
     }
   }
 
+  static ToolRisk _riskOf(AgentTool? tool, ToolUseBlock call) {
+    if (tool == null) return ToolRisk.read;
+    try {
+      return tool.riskFor(call.input);
+    } on Object {
+      return tool.risk;
+    }
+  }
+
   Future<AgentToolFinished> _execute(ToolUseBlock call, AgentTool? tool, String label) async {
     final watch = Stopwatch()..start();
     ToolOutput output;
@@ -191,7 +201,7 @@ class Agent {
       output = const ToolOutput.error(
         'INVALID_JSON: your tool input was cut off or malformed. Call the tool again with complete, valid JSON.',
       );
-    } else if (tool.risk == ToolRisk.live &&
+    } else if (_riskOf(tool, call) == ToolRisk.live &&
         approve != null &&
         !await approve!(call, tool, label)) {
       output = const ToolOutput.error('The user declined this action. Do not retry it; ask how they want to proceed.');

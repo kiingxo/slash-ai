@@ -5,15 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../ai/agent/agent.dart';
 import '../../ai/agent/prompts.dart';
 import '../../ai/agent/tool.dart';
+import '../../ai/agent/tools/env_tools.dart';
 import '../../ai/agent/tools/github_tools.dart';
 import '../../ai/agent/tools/ops_tools.dart';
 import '../../ai/agent/tools/repo_tools.dart';
+import '../../ai/agent/tools/slashd_tools.dart';
 import '../../ai/ai_settings.dart';
 import '../../ai/llm.dart';
 import '../../core/storage/prefs.dart';
 import '../../core/util/format.dart';
+import '../../env/env_state.dart';
+import '../../env/environment.dart';
 import '../../github/github_state.dart';
 import '../../ops/ops_state.dart';
+import '../../ops/slashd/slashd_state.dart';
 import '../changes/changes_state.dart';
 
 /// A persisted conversation with the agent.
@@ -27,6 +32,7 @@ class AgentSession {
     required this.updatedAt,
     this.repo,
     this.branch,
+    this.target,
     this.usage = const Usage(),
   });
 
@@ -38,6 +44,9 @@ class AgentSession {
   final DateTime updatedAt;
   final String? repo;
   final String? branch;
+
+  /// Environment the session works in: `server:<id>` or `workspace`.
+  final String? target;
   final Usage usage;
 
   String get preview {
@@ -53,6 +62,7 @@ class AgentSession {
     List<Message>? history,
     DateTime? updatedAt,
     Usage? usage,
+    String? target,
   }) => AgentSession(
     id: id,
     title: title ?? this.title,
@@ -62,6 +72,7 @@ class AgentSession {
     updatedAt: updatedAt ?? this.updatedAt,
     repo: repo,
     branch: branch,
+    target: target ?? this.target,
     usage: usage ?? this.usage,
   );
 
@@ -71,6 +82,7 @@ class AgentSession {
     'mode': mode.name,
     'repo': repo,
     'branch': branch,
+    'target': ?target,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
     'usage': {'input': usage.input, 'output': usage.output},
@@ -99,6 +111,7 @@ class AgentSession {
       mode: AgentMode.values.asNameMap()[j['mode']] ?? AgentMode.build,
       repo: j['repo'] as String?,
       branch: j['branch'] as String?,
+      target: j['target'] as String?,
       createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
       updatedAt: DateTime.tryParse('${j['updatedAt']}') ?? DateTime.now(),
       usage: Usage(input: (usage['input'] as num?)?.toInt() ?? 0, output: (usage['output'] as num?)?.toInt() ?? 0),
@@ -128,7 +141,7 @@ class AgentSessionsController extends Notifier<List<AgentSession>> {
 
   AgentSession? byId(String id) => state.where((s) => s.id == id).firstOrNull;
 
-  AgentSession create({required AgentMode mode, String title = 'New session'}) {
+  AgentSession create({required AgentMode mode, String title = 'New session', String? target}) {
     final ws = ref.read(workspaceProvider);
     final now = DateTime.now();
     final session = AgentSession(
@@ -138,6 +151,7 @@ class AgentSessionsController extends Notifier<List<AgentSession>> {
       history: const [],
       createdAt: now,
       updatedAt: now,
+      target: target,
       repo: ws?.ref.fullName,
       branch: ws?.branch,
     );
@@ -286,28 +300,62 @@ class AgentController extends Notifier<AgentRun> {
     return path == null ? b.name : '${b.name.replaceAll('_', ' ')} · $path';
   }
 
-  List<AgentTool> _tools(AgentMode mode) {
+  /// Environments this session can work in, default first.
+  List<AgentEnvironment> _environments(AgentSession s) {
+    final servers = ref.read(serversProvider);
+    final serverEnvs = [
+      for (final sv in servers)
+        ?ref.read(serverEnvProvider(sv.id)),
+    ];
+    final local = ref.read(localWorkspaceProvider).env;
+    final out = <AgentEnvironment>[];
+    final target = s.target;
+    if (target != null && target.startsWith('server:')) {
+      out.addAll(serverEnvs.where((e) => e.id == target));
+    }
+    if (s.mode != AgentMode.ops && local != null) out.add(local);
+    for (final e in serverEnvs) {
+      if (!out.contains(e)) out.add(e);
+    }
+    if (s.mode == AgentMode.ops && local != null && !out.contains(local)) out.add(local);
+    for (final e in out) {
+      e.activeSession = s.id;
+    }
+    return out;
+  }
+
+  List<AgentTool> _tools(AgentSession s, List<AgentEnvironment> envs) {
+    final mode = s.mode;
     final repo = ref.read(repoContextProvider);
     final gh = ref.read(githubProvider);
     final ws = ref.read(workspaceProvider);
     final servers = ref.read(serversProvider);
     final changes = ref.read(changesProvider.notifier);
+    final dossiers = ref.read(dossiersProvider.notifier);
+    final hasLocal = envs.any((e) => e.kind == EnvKind.workspace);
 
     final tools = <AgentTool>[];
-    if (mode != AgentMode.ops || repo != null) {
-      if (repo != null) {
-        final all = repoTools(repo);
-        tools.addAll(mode == AgentMode.build ? all.map((t) => _Notifying(t, changes.touch)) : all.where((t) => t.risk == ToolRisk.read));
-      }
-      if (gh != null && ws != null) {
-        tools.addAll(githubTools(gh, ws.ref).where((t) => mode == AgentMode.build || t.risk == ToolRisk.read));
-      }
+    if (envs.isNotEmpty) {
+      tools.addAll(envTools(
+        envs,
+        allowWrites: mode != AgentMode.ask,
+        remember: (env, note) async => dossiers.add(env.id, note),
+      ).map((t) => hasLocal ? _Notifying(t, changes.syncFromWorkspace) : t));
     }
-    if (mode == AgentMode.ops || servers.isNotEmpty) {
-      final ops = opsTools(servers: servers, pool: ref.read(sshPoolProvider));
-      tools.addAll(mode == AgentMode.ops ? ops : ops.where((t) => t.risk == ToolRisk.read));
+    if (mode != AgentMode.ops && repo != null && !hasLocal) {
+      final all = repoTools(repo);
+      tools.addAll(mode == AgentMode.build ? all.map((t) => _Notifying(t, () async => changes.touch())) : all.where((t) => t.risk == ToolRisk.read));
     }
-    return tools;
+    if (gh != null && ws != null) {
+      tools.addAll(githubTools(gh, ws.ref).where((t) => mode == AgentMode.build || t.risk == ToolRisk.read));
+    }
+    if (servers.isNotEmpty) {
+      // Snapshots and the server list; shell access comes from env tools.
+      tools.addAll(opsTools(servers: servers, pool: ref.read(sshPoolProvider)).where((t) => t.name != 'run_command'));
+      tools.addAll(slashdTools(servers: servers, connect: (id) => ref.read(slashdProvider(id).future)));
+    }
+    final seen = <String>{};
+    return [for (final t in tools) if (seen.add(t.name)) t];
   }
 
   Future<void> send(String prompt) async {
@@ -329,6 +377,7 @@ class AgentController extends Notifier<AgentRun> {
 
     final settings = ref.read(aiSettingsProvider).value;
     final ws = ref.read(workspaceProvider);
+    final envs = _environments(s);
     final agent = _agent = Agent(
       llm: llm,
       system: systemPrompt(
@@ -336,8 +385,18 @@ class AgentController extends Notifier<AgentRun> {
         repo: ws?.ref.fullName,
         branch: ws?.branch,
         servers: [for (final sv in ref.read(serversProvider)) sv.name],
+        environments: [
+          for (final e in envs)
+            EnvBrief(
+              name: e.name,
+              describe: e.describe,
+              cwd: e.cwd,
+              policy: e.policy.blurb,
+              dossier: ref.read(dossiersProvider.notifier).of(e.id),
+            ),
+        ],
       ),
-      tools: _tools(s.mode),
+      tools: _tools(s, envs),
       effort: settings?.effort,
       approve: (call, tool, label) async {
         final pending = PendingApproval(call, label);
@@ -413,7 +472,7 @@ class _Notifying extends AgentTool {
   _Notifying(this.inner, this.onRun);
 
   final AgentTool inner;
-  final void Function() onRun;
+  final Future<void> Function() onRun;
 
   @override
   String get name => inner.name;
@@ -424,12 +483,14 @@ class _Notifying extends AgentTool {
   @override
   ToolRisk get risk => inner.risk;
   @override
+  ToolRisk riskFor(Map<String, Object?> input) => inner.riskFor(input);
+  @override
   String label(Map<String, Object?> input) => inner.label(input);
 
   @override
   Future<ToolOutput> run(Map<String, Object?> input) async {
     final out = await inner.run(input);
-    if (inner.risk == ToolRisk.stage) onRun();
+    if (inner.risk != ToolRisk.read) await onRun();
     return out;
   }
 }
@@ -438,8 +499,8 @@ final agentProvider = NotifierProvider.family<AgentController, AgentRun, String>
 
 /// Starts a session and sends its first message. Returns the session id.
 /// Used by commands and "Fix with agent" / "Diagnose" buttons everywhere.
-String startAgent(WidgetRef ref, {required AgentMode mode, required String prompt, String? title}) {
-  final session = ref.read(agentSessionsProvider.notifier).create(mode: mode, title: title ?? 'New session');
+String startAgent(WidgetRef ref, {required AgentMode mode, required String prompt, String? title, String? target}) {
+  final session = ref.read(agentSessionsProvider.notifier).create(mode: mode, title: title ?? 'New session', target: target);
   unawaited(ref.read(agentProvider(session.id).notifier).send(prompt));
   return session.id;
 }

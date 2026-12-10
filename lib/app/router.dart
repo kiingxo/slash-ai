@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/storage/prefs.dart';
+import '../features/workspace/workspace_page.dart';
 import '../features/actions/actions_page.dart';
 import '../features/agent/agent_page.dart';
 import '../features/changes/changes_page.dart';
@@ -52,6 +53,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const ChangesPage(),
       ),
+      GoRoute(
+        path: Routes.workspace,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const WorkspacePage(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [
@@ -87,6 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           _branch(Routes.ops, (_) => const OpsPage(), [
+            GoRoute(path: 'alerts', builder: (_, s) => AlertsPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(
               path: ':serverId',
               builder: (_, s) => ServerPage(serverId: s.pathParameters['serverId']!),

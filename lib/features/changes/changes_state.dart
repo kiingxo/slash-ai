@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../ai/agent/changeset.dart';
 import '../../ai/agent/tools/repo_tools.dart';
 import '../../core/storage/prefs.dart';
+import '../../env/env_state.dart';
+import '../../sandbox/vfs.dart';
+import '../../sandbox/workspace_env.dart';
 import '../../github/github_state.dart';
 
 String? _storageKey(Workspace? ws) =>
@@ -26,21 +29,72 @@ class ChangesController extends Notifier<int> {
     return 0;
   }
 
-  /// Call after mutating [changeset] to persist and notify listeners.
+  WorkspaceEnvironment? get _local => ref.read(localWorkspaceProvider).env;
+
+  /// Call after mutating [changeset] to persist and notify listeners. When a
+  /// local checkout exists, staged edits are mirrored into its files.
   void touch() {
+    _persist();
+    final env = _local;
+    if (env != null) env.apply(changeset.toCommit());
+  }
+
+  void _persist() {
     final key = _storageKey(ref.read(workspaceProvider));
     if (key != null) ref.read(prefsProvider).setJson(key, changeset.toJson());
     state++;
   }
 
-  void revert(String path) {
-    changeset.revert(path);
-    touch();
+  /// Pulls the local checkout's changes (from the agent, the sandbox shell or
+  /// a remote run) into the staged set, so Ship shows exactly what's on disk.
+  Future<void> syncFromWorkspace() async {
+    final env = _local;
+    if (env == null) return;
+    final status = await env.status();
+    final changed = <String>{};
+    for (final f in status) {
+      if (f.binary) continue;
+      changed.add(f.path);
+      changeset.write(f.path, f.after, original: f.before);
+    }
+    for (final c in changeset.changes) {
+      if (!changed.contains(c.path)) changeset.revert(c.path);
+    }
+    _persist();
   }
 
-  void clear() {
+  Future<void> revert(String path) async {
+    changeset.revert(path);
+    await _local?.restore(path);
+    _persist();
+  }
+
+  /// Drops every staged change, restoring local files too.
+  Future<void> clear() async {
+    final env = _local;
+    if (env != null) {
+      for (final c in changeset.changes) {
+        await env.restore(c.path);
+      }
+    }
     changeset.clear();
-    touch();
+    _persist();
+  }
+
+  /// After a commit: the shipped content becomes the new baseline.
+  Future<void> markShipped() async {
+    final env = _local;
+    if (env != null) {
+      for (final c in changeset.changes) {
+        if (c.after == null) {
+          await env.base.delete(c.path);
+        } else {
+          await env.base.writeText(VfsPath.normalize(c.path), c.after!);
+        }
+      }
+    }
+    changeset.clear();
+    _persist();
   }
 }
 

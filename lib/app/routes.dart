@@ -16,11 +16,14 @@ abstract final class Routes {
   static String run(RepoRef repo, int runId) => '/actions/${repo.owner}/${repo.name}/$runId';
   static const ops = '/ops';
   static String server(String id) => '/ops/$id';
+  static const alerts = '/ops/alerts';
+  static String serverAlerts(String id) => '/ops/alerts?server=${Uri.encodeQueryComponent(id)}';
   static String terminal(String id) => '/ops/$id/terminal';
   static String logs(String id, {required String kind, required String name}) =>
       '/ops/$id/logs?kind=$kind&name=${Uri.encodeQueryComponent(name)}';
   static const insights = '/insights';
   static const changes = '/changes';
+  static const workspace = '/workspace';
   static const settings = '/settings';
   static const onboarding = '/welcome';
 }

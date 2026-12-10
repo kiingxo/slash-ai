@@ -31,6 +31,10 @@ abstract class AgentTool {
   Map<String, Object?> get parameters;
   ToolRisk get risk => ToolRisk.read;
 
+  /// Risk of one call. Defaults to [risk]; tools whose danger depends on
+  /// the input (a shell command, a write to a server) override this.
+  ToolRisk riskFor(Map<String, Object?> input) => risk;
+
   /// Short human label for the activity feed, e.g. "Read lib/main.dart".
   String label(Map<String, Object?> input) => name;
 

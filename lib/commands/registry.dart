@@ -19,19 +19,38 @@ void _needs(CommandContext c, String message) => showToast(c.context, message, t
 
 RepoRef? _repo(CommandContext c) => c.ref.read(workspaceProvider)?.ref;
 
-void _agent(CommandContext c, AgentMode mode, String prompt, {String? title}) {
+void _agent(CommandContext c, AgentMode mode, String prompt, {String? title, String? target}) {
   if (c.ref.read(llmProvider) == null) {
     _needs(c, 'Add an AI provider in Settings first.');
     _go(c, Routes.settings);
     return;
   }
-  final id = startAgent(c.ref, mode: mode, prompt: prompt, title: title);
+  final id = startAgent(c.ref, mode: mode, prompt: prompt, title: title, target: target);
   _go(c, Routes.agentSession(id));
 }
 
 /// Every built-in command.
 final List<SlashCommand> builtInCommands = [
   // ── Agent ──────────────────────────────────────────────────────────────
+  SlashCommand(
+    name: 'on',
+    aliases: ['ssh', 'op'],
+    title: 'Work on a server',
+    hint: 'server task',
+    description: 'The agent goes into the server and does the task. Changes are journaled and undoable.',
+    icon: Icons.dns_rounded,
+    group: 'Agent',
+    run: (c) async {
+      final servers = c.ref.read(serversProvider);
+      final parts = c.args.split(RegExp(r'\s+'));
+      final name = parts.first.toLowerCase();
+      final server = servers.where((s) => s.name.toLowerCase() == name || s.host.toLowerCase() == name).firstOrNull;
+      if (server == null || parts.length < 2) {
+        return _needs(c, servers.isEmpty ? 'Add a server first.' : 'Usage: /on ${servers.first.name} restart the api and check it is healthy');
+      }
+      _agent(c, AgentMode.ops, parts.skip(1).join(' '), target: 'server:${server.id}');
+    },
+  ),
   SlashCommand(
     name: 'build',
     aliases: ['do', 'make'],
@@ -186,7 +205,8 @@ final List<SlashCommand> builtInCommands = [
     },
   ),
   SlashCommand(name: 'ci', aliases: ['actions', 'runs'], title: 'CI runs', icon: Icons.play_circle_outline_rounded, group: 'Go to', run: (c) async => _go(c, Routes.actions)),
-  SlashCommand(name: 'ops', aliases: ['servers'], title: 'Servers', icon: Icons.dns_rounded, group: 'Go to', run: (c) async => _go(c, Routes.ops)),
+  SlashCommand(name: 'ops', aliases: ['servers', 'fleet'], title: 'Fleet', icon: Icons.dns_rounded, group: 'Go to', run: (c) async => _go(c, Routes.ops)),
+  SlashCommand(name: 'workspace', aliases: ['checkout', 'sandbox', 'term'], title: 'Workspace on this phone', icon: Icons.phone_iphone_rounded, group: 'Go to', run: (c) async => c.context.push(Routes.workspace)),
   SlashCommand(name: 'insights', aliases: ['pulse', 'report'], title: 'Repo insights', icon: Icons.insights_rounded, group: 'Go to', run: (c) async => _go(c, Routes.insights)),
   SlashCommand(name: 'settings', aliases: ['prefs'], title: 'Settings', icon: Icons.tune_rounded, group: 'Go to', run: (c) async => _go(c, Routes.settings)),
 
