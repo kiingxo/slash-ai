@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../ops/audit.dart';
 import '../../core/util/format.dart';
 import '../../design/design.dart';
 import '../../ops/models.dart';
@@ -375,6 +376,14 @@ class _RunbookRunnerState extends ConsumerState<_RunbookRunner> {
       try {
         final conn = await ref.read(sshPoolProvider).connect(server.id);
         final r = await conn.run(step.command, timeout: const Duration(minutes: 10));
+        ref.read(auditLogProvider.notifier).record(
+          serverId: server.id,
+          serverName: server.name,
+          source: AuditSource.runbook,
+          command: step.command,
+          exitCode: r.exitCode,
+          elapsed: r.elapsed,
+        );
         step.result = r;
         success = r.ok;
       } catch (e) {

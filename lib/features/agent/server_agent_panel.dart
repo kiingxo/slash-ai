@@ -47,6 +47,15 @@ class ServerAgentPanel extends ConsumerWidget {
         _PolicyPicker(envId: envId),
         _DossierSection(envId: envId, serverName: server.name),
         _JournalSection(envId: envId),
+        const SizedBox(height: Space.sm),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => context.go(Routes.audit(server: server.id)),
+            icon: const Icon(Icons.receipt_long_outlined, size: 18),
+            label: const Text('Every command run here →'),
+          ),
+        ),
       ],
     );
   }

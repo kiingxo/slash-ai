@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../ops/audit.dart';
 import '../../design/design.dart';
 import '../../env/command_policy.dart';
 import '../../ops/models.dart';
@@ -125,7 +126,15 @@ class _FleetRunPageState extends ConsumerState<FleetRunPage> {
         () async {
           try {
             final conn = await pool.connect(h.server.id);
-            h.result = await conn.run(command, timeout: const Duration(seconds: 60));
+            final r = h.result = await conn.run(command, timeout: const Duration(seconds: 60));
+            ref.read(auditLogProvider.notifier).record(
+              serverId: h.server.id,
+              serverName: h.server.name,
+              source: AuditSource.fleet,
+              command: command,
+              exitCode: r.exitCode,
+              elapsed: r.elapsed,
+            );
           } on Object catch (e) {
             h.error = '$e'.replaceFirst('SshException: ', '');
           }

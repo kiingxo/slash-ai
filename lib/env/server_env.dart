@@ -23,7 +23,11 @@ class ServerEnvironment extends AgentEnvironment {
     required this.policy,
     required this.journal,
     this.slashd,
+    this.onExec,
   }) : _pool = pool; // ignore: prefer_initializing_formals
+
+  /// Called after every command, for the audit log.
+  final void Function(String command, ExecResult result)? onExec;
 
   /// Connects to the server's slashd, when installed. Native file ops,
   /// search and history go through it; the shell path is the fallback.
@@ -284,7 +288,7 @@ class ServerEnvironment extends AgentEnvironment {
     const cap = 60000;
     final truncated = out.length > cap;
     if (truncated) out = '${out.substring(0, cap ~/ 3)}\n… ${out.length - cap} characters omitted …\n${out.substring(out.length - cap * 2 ~/ 3)}';
-    return ExecResult(
+    final result = ExecResult(
       exitCode: r.exitCode ?? -1,
       stdout: out,
       stderr: r.stderrText,
@@ -292,5 +296,7 @@ class ServerEnvironment extends AgentEnvironment {
       truncated: truncated,
       where: server.name,
     );
+    onExec?.call(command, result);
+    return result;
   }
 }

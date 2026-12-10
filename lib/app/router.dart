@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/storage/prefs.dart';
+import '../features/ops/audit_page.dart';
 import '../features/agent/delegate_page.dart';
 import '../features/ops/fleet_run_page.dart';
 import '../features/workspace/workspace_page.dart';
@@ -102,6 +103,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           _branch(Routes.ops, (_) => const OpsPage(), [
             GoRoute(path: 'alerts', builder: (_, s) => AlertsPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(path: 'run', builder: (_, _) => const FleetRunPage()),
+            GoRoute(path: 'audit', builder: (_, s) => AuditPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(
               path: ':serverId',
               builder: (_, s) => ServerPage(serverId: s.pathParameters['serverId']!),

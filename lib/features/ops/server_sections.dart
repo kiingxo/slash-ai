@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../ops/audit.dart';
 import '../../app/routes.dart';
 import '../../design/design.dart';
 import '../../ops/models.dart';
@@ -489,6 +490,14 @@ class _RunCommandState extends ConsumerState<_RunCommand> {
     try {
       final conn = await ref.read(sshPoolProvider).connect(widget.server.id);
       final r = await conn.run(cmd);
+      ref.read(auditLogProvider.notifier).record(
+        serverId: widget.server.id,
+        serverName: widget.server.name,
+        source: AuditSource.manual,
+        command: cmd,
+        exitCode: r.exitCode,
+        elapsed: r.elapsed,
+      );
       if (mounted) setState(() => _result = r);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');

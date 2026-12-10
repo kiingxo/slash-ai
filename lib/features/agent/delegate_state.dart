@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../ops/audit.dart';
 import '../../ai/ai_settings.dart';
 import '../../core/storage/prefs.dart';
 import '../../ops/agents/cli_agents.dart';
@@ -197,6 +198,13 @@ class DelegateRuns extends Notifier<List<DelegateRun>> {
         systemPrompt: resume == null ? delegateSystemPrompt : null,
       );
       run.live = live;
+      ref.read(auditLogProvider.notifier).record(
+        serverId: run.serverId,
+        serverName: run.serverName,
+        source: AuditSource.delegate,
+        command: '${run.agent.binary} (${run.autonomy.label.toLowerCase()}): $prompt',
+        context: run.sessionId,
+      );
       _touch();
       live.stream.listen(
         (e) {

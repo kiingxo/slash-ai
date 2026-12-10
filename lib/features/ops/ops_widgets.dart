@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../ops/audit.dart';
 import '../../core/storage/prefs.dart';
 import '../../design/design.dart';
 import '../../ops/models.dart';
@@ -145,6 +146,14 @@ Future<CommandResult?> runConfirmed(
   try {
     final conn = await ref.read(sshPoolProvider).connect(server.id);
     final result = await conn.run(cmd);
+    ref.read(auditLogProvider.notifier).record(
+      serverId: server.id,
+      serverName: server.name,
+      source: AuditSource.action,
+      command: cmd,
+      exitCode: result.exitCode,
+      elapsed: result.elapsed,
+    );
     if (context.mounted) {
       if (result.ok) {
         showToast(context, 'Done: $cmd', tone: Tone.success);

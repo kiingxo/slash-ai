@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../ops/audit.dart';
 import '../core/storage/prefs.dart';
 import '../github/github_state.dart';
 import '../ops/ops_state.dart';
@@ -111,6 +112,14 @@ final serverEnvProvider = Provider.family<ServerEnvironment?, String>((ref, serv
     policy: ref.watch(execPoliciesProvider.select((m) => m[id] ?? ExecPolicy.autoReadOnly)),
     journal: ref.read(journalProvider(id)),
     slashd: () => ref.read(slashdProvider(serverId).future),
+    onExec: (command, r) => ref.read(auditLogProvider.notifier).record(
+      serverId: server.id,
+      serverName: server.name,
+      source: AuditSource.agent,
+      command: command,
+      exitCode: r.exitCode,
+      elapsed: r.elapsed,
+    ),
   );
 });
 

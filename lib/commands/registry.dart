@@ -238,6 +238,7 @@ final List<SlashCommand> builtInCommands = [
   ),
   SlashCommand(name: 'ci', aliases: ['actions', 'runs'], title: 'CI runs', icon: Icons.play_circle_outline_rounded, group: 'Go to', run: (c) async => _go(c, Routes.actions)),
   SlashCommand(name: 'ops', aliases: ['servers', 'fleet'], title: 'Fleet', icon: Icons.dns_rounded, group: 'Go to', run: (c) async => _go(c, Routes.ops)),
+  SlashCommand(name: 'audit', aliases: ['history', 'log', 'who'], title: 'Audit log of server commands', icon: Icons.receipt_long_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.audit())),
   SlashCommand(name: 'fleet-run', aliases: ['run', 'all', 'everywhere'], title: 'Run a command on every server', icon: Icons.terminal_rounded, group: 'Go to', run: (c) async => c.context.go(Routes.fleetRun)),
   SlashCommand(name: 'alerts', aliases: ['incidents', 'notify', 'webhooks'], title: 'Alerts and incidents', icon: Icons.notifications_active_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.alerts)),
   SlashCommand(name: 'workspace', aliases: ['checkout', 'sandbox', 'term'], title: 'Workspace on this phone', icon: Icons.phone_iphone_rounded, group: 'Go to', run: (c) async => c.context.push(Routes.workspace)),
