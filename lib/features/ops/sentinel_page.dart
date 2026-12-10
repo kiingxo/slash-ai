@@ -128,7 +128,7 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
       );
       if (ok != true) return;
     }
-    await _do('Rules and channels are live on the server', () => _svc.push(withAi: withAi));
+    await _do('Sentinel is live on the server', () => _svc.push(withAi: withAi));
   }
 
   @override
@@ -293,7 +293,10 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
                 OutlinedButton.icon(
                   onPressed: _busy || !s.configured
                       ? null
-                      : () => _do('Test sent. Check your channels.', () => _svc.test(ai: s.aiOn)),
+                      : () => _do(
+                          channels.isEmpty
+                              ? 'Test incident recorded below. Add a channel to be notified.'
+                              : 'Test sent. Check your channels.', () => _svc.test(ai: s.aiOn)),
                   icon: const Icon(Icons.notifications_active_outlined),
                   label: const Text('Test'),
                 ),
