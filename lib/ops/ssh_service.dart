@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/foundation.dart';
+
+import 'models.dart';
+import 'parsers.dart';
+
+class SshException implements Exception {
+  const SshException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Credentials resolved from the vault at connect time.
+class SshSecret {
+  const SshSecret({this.password, this.privateKey, this.passphrase});
+
+  final String? password;
+  final String? privateKey;
+  final String? passphrase;
+}
+
+/// Called when a server presents a host key we have not pinned yet.
+/// Return true to trust (and pin) it.
+typedef TrustHostKey = Future<bool> Function(ServerProfile server, String fingerprint);
+
+/// One live, authenticated SSH connection.
+class SshConnection {
+  SshConnection._(this.server, this._client);
+
+  final ServerProfile server;
+  final SSHClient _client;
+
+  bool get isClosed => _client.isClosed;
+
+  static Future<SshConnection> open(
+    ServerProfile server,
+    SshSecret secret, {
+    required TrustHostKey trust,
+    void Function(String fingerprint)? onPinned,
+  }) async {
+    if (kIsWeb) {
+      throw const SshException('SSH needs a native build — browsers cannot open raw sockets.');
+    }
+    List<SSHKeyPair>? identities;
+    if (server.auth == SshAuth.key) {
+      final pem = secret.privateKey;
+      if (pem == null || pem.isEmpty) throw const SshException('No private key saved for this server.');
+      try {
+        identities = SSHKeyPair.fromPem(pem, secret.passphrase?.isEmpty ?? true ? null : secret.passphrase);
+      } catch (e) {
+        throw SshException('Could not read the private key: $e');
+      }
+    }
+
+    final SSHSocket socket;
+    try {
+      socket = await SSHSocket.connect(server.host, server.port, timeout: const Duration(seconds: 10));
+    } catch (e) {
+      throw SshException('Could not reach ${server.host}:${server.port} — $e');
+    }
+
+    String? mismatch;
+    final client = SSHClient(
+      socket,
+      username: server.username,
+      identities: identities,
+      onPasswordRequest: server.auth == SshAuth.password ? () => secret.password : null,
+      keepAliveInterval: const Duration(seconds: 20),
+      onVerifyHostKey: (type, fingerprint) async {
+        final hex = fingerprint.map((b) => b.toRadixString(16).padLeft(2, '0')).join(':');
+        final pinned = server.hostKey;
+        if (pinned != null) {
+          if (pinned == hex) return true;
+          mismatch = hex;
+          return false;
+        }
+        final ok = await trust(server, '$type $hex');
+        if (ok) onPinned?.call(hex);
+        return ok;
+      },
+    );
+
+    try {
+      await client.authenticated;
+    } catch (e) {
+      unawaited(client.close());
+      if (mismatch != null) {
+        throw SshException(
+          'Host key for ${server.host} changed (now $mismatch). This can mean the '
+          'server was rebuilt — or that someone is intercepting the connection. '
+          'Reset the trusted key in the server settings only if you expected this.',
+        );
+      }
+      throw SshException('Authentication failed for ${server.endpoint}: $e');
+    }
+    return SshConnection._(server, client);
+  }
+
+  Future<CommandResult> run(String command, {Duration timeout = const Duration(minutes: 2)}) async {
+    final watch = Stopwatch()..start();
+    final SSHRunResult result;
+    try {
+      result = await _client.runWithResult(command).timeout(timeout);
+    } on TimeoutException {
+      throw SshException('Timed out after ${timeout.inSeconds}s: $command');
+    }
+    return CommandResult(
+      command: command,
+      stdout: utf8.decode(result.stdout, allowMalformed: true),
+      stderr: utf8.decode(result.stderr, allowMalformed: true),
+      exitCode: result.exitCode,
+      at: DateTime.now(),
+      elapsed: watch.elapsed,
+    );
+  }
+
+  Future<ServerSnapshot> snapshot() async {
+    final r = await run('sh -c ${shellQuote(probeScript)}', timeout: const Duration(seconds: 30));
+    return parseSnapshot(r.stdout);
+  }
+
+  /// Streams output of a long-running command (e.g. `docker logs -f`).
+  /// Cancel the subscription to stop it.
+  Stream<String> follow(String command) {
+    late StreamController<String> controller;
+    SSHSession? session;
+    controller = StreamController<String>(
+      onListen: () async {
+        try {
+          session = await _client.execute(command);
+          final out = session!.stdout.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true));
+          final err = session!.stderr.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true));
+          var open = 2;
+          void done() {
+            if (--open == 0) controller.close();
+          }
+          out.listen(controller.add, onError: controller.addError, onDone: done);
+          err.listen(controller.add, onError: controller.addError, onDone: done);
+        } catch (e) {
+          controller.addError(e);
+          await controller.close();
+        }
+      },
+      onCancel: () => session?.close(),
+    );
+    return controller.stream;
+  }
+
+  /// Interactive PTY shell for the terminal.
+  Future<ShellSession> shell({int width = 80, int height = 24}) async {
+    final session = await _client.shell(pty: SSHPtyConfig(width: width, height: height));
+    return ShellSession._(session);
+  }
+
+  void close() => _client.close();
+}
+
+class ShellSession {
+  ShellSession._(this._session);
+
+  final SSHSession _session;
+
+  Stream<Uint8List> get stdout => _session.stdout;
+  Stream<Uint8List> get stderr => _session.stderr;
+  Future<void> get done => _session.done;
+
+  void write(String data) => _session.write(utf8.encode(data));
+
+  void resize(int width, int height, int pixelWidth, int pixelHeight) =>
+      _session.resizeTerminal(width, height, pixelWidth, pixelHeight);
+
+  void close() => _session.close();
+}
+
+/// Common actions, with names validated before they reach a shell.
+abstract final class OpsCommands {
+  static String _checked(String name) {
+    if (!safeName.hasMatch(name)) throw SshException('Unsafe name: $name');
+    return name;
+  }
+
+  static String container(String action, String name) =>
+      'docker $action ${_checked(name)}';
+
+  static String containerLogs(String name, {int tail = 200, bool follow = false}) =>
+      'docker logs --timestamps --tail $tail${follow ? ' -f' : ''} ${_checked(name)} 2>&1';
+
+  static String service(String action, String name) =>
+      'sudo -n systemctl $action ${_checked(name)}';
+
+  static String serviceLogs(String name, {int lines = 200, bool follow = false}) =>
+      'journalctl -u ${_checked(name)} -n $lines --no-pager -o short-iso${follow ? ' -f' : ''}';
+}
