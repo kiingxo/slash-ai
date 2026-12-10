@@ -166,7 +166,7 @@ void main() {
       home: Scaffold(body: PullRow(pr: pr, onTap: () {})),
     ));
     expect(tester.takeException(), isNull);
-    expect(find.text('Draft'), findsOneWidget);
+    expect(find.text('DRAFT'), findsOneWidget);
     expect(find.text('+1'), findsOneWidget);
   });
 }

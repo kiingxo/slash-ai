@@ -289,7 +289,7 @@ class _ChangesPageState extends ConsumerState<ChangesPage> {
             const SizedBox(height: Space.sm),
             TextField(
               controller: _branch,
-              style: const TextStyle(fontFamily: 'monospace'),
+              style: SlashTheme.mono(size: 14),
               decoration: InputDecoration(labelText: 'Branch', prefixIcon: const Icon(Icons.alt_route_rounded, size: 18), helperText: 'From ${ws?.branch ?? 'base'}'),
             ),
           ],
@@ -380,7 +380,7 @@ class _FileList extends StatelessWidget {
                           ),
                           const SizedBox(width: Space.sm),
                           Expanded(
-                            child: Text(c.path, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
+                            child: Text(c.path, overflow: TextOverflow.ellipsis, style: SlashTheme.mono(size: 13)),
                           ),
                           DiffStat(additions: c.diff.additions, deletions: c.diff.deletions),
                           IconButton(

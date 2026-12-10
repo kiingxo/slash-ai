@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme.dart';
 import '../tokens.dart';
 
 /// Bordered surface — the basic building block of every screen.
@@ -55,40 +56,34 @@ extension ToneColor on Tone {
   };
 }
 
-/// Small rounded label — statuses, counts, branch names.
+/// Mono tag: statuses, counts, branch names. Upper-cased, tracked, squared.
 class Pill extends StatelessWidget {
-  const Pill(this.label, {super.key, this.tone = Tone.neutral, this.icon});
+  const Pill(this.label, {super.key, this.tone = Tone.neutral, this.icon, this.solid = false});
 
   final String label;
   final Tone tone;
   final IconData? icon;
 
+  /// Filled with the tone colour (for the loudest states: FAILED, LIVE).
+  final bool solid;
+
   @override
   Widget build(BuildContext context) {
-    final c = tone.color(context.palette);
+    final p = context.palette;
+    final c = tone == Tone.neutral ? p.textMuted : tone.color(p);
+    final fg = solid ? p.onAccent : c;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.12),
-        borderRadius: const BorderRadius.all(Radii.sm),
-        border: Border.all(color: c.withValues(alpha: 0.28)),
+        color: solid ? c : Colors.transparent,
+        borderRadius: const BorderRadius.all(Radii.xs),
+        border: Border.all(color: solid ? c : (tone == Tone.neutral ? p.borderStrong : c.withValues(alpha: 0.7))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: c),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: c,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
-            ),
-          ),
+          if (icon != null) ...[Icon(icon, size: 11, color: fg), const SizedBox(width: 4)],
+          Text(label.toUpperCase(), style: SlashTheme.label(p, color: fg, size: 10).copyWith(fontWeight: FontWeight.w600)),
         ],
       ),
     );
@@ -163,32 +158,78 @@ class _StatusDotState extends State<StatusDot>
   }
 }
 
-/// Uppercase eyebrow heading with an optional trailing action.
+/// The system's section marker: `/ title` in tracked mono.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.title, {super.key, this.trailing, this.padding});
+  const SectionHeader(this.title, {super.key, this.trailing, this.padding, this.accent = false});
 
   final String title;
   final Widget? trailing;
   final EdgeInsetsGeometry? padding;
 
+  /// Draw the slash in the accent colour (page-level eyebrows).
+  final bool accent;
+
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Padding(
-      padding: padding ?? const EdgeInsets.fromLTRB(4, Space.lg, 4, Space.sm),
+      padding: padding ?? const EdgeInsets.fromLTRB(2, Space.lg, 2, Space.sm),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title.toUpperCase(),
-              style: context.text.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: context.palette.textFaint,
-                letterSpacing: 1.1,
-              ),
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '/ ', style: TextStyle(color: p.accent)),
+                TextSpan(text: title.toUpperCase(), style: TextStyle(color: accent ? p.accent : p.textFaint)),
+              ]),
+              style: SlashTheme.label(p),
             ),
           ),
           ?trailing,
         ],
+      ),
+    );
+  }
+}
+
+/// Mono "see all →" link used in section headers.
+class SectionLink extends StatelessWidget {
+  const SectionLink(this.label, {super.key, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radii.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: Text('$label →', style: SlashTheme.mono(size: 11.5, color: p.accent, height: 1.2)),
+      ),
+    );
+  }
+}
+
+/// The brand mark: a slash on a signal-orange tile.
+class SlashMark extends StatelessWidget {
+  const SlashMark({super.key, this.size = 28});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.all(Radius.circular(size * 0.22))),
+      child: Text(
+        '/',
+        style: TextStyle(color: p.onAccent, fontWeight: FontWeight.w800, fontSize: size * 0.64, height: 1),
       ),
     );
   }
@@ -221,12 +262,14 @@ class EmptyState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.all(14),
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
-                  color: p.accentSoft,
+                  color: p.surface,
                   borderRadius: const BorderRadius.all(Radii.lg),
+                  border: Border.all(color: p.borderStrong),
                 ),
-                child: Icon(icon, color: p.accent, size: 26),
+                child: Icon(icon, color: p.accent, size: 22),
               ),
               const SizedBox(height: Space.lg),
               Text(
@@ -267,12 +310,12 @@ class Kbd extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: p.raised,
-        borderRadius: const BorderRadius.all(Radius.circular(5)),
-        border: Border.all(color: p.border),
+        borderRadius: const BorderRadius.all(Radii.xs),
+        border: Border.all(color: p.borderStrong),
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11, color: p.textMuted, height: 1.2),
+        style: SlashTheme.mono(size: 10.5, color: p.textMuted, height: 1.2),
       ),
     );
   }
@@ -295,8 +338,8 @@ class Avatar extends StatelessWidget {
         initial,
         style: TextStyle(
           fontSize: size * 0.42,
-          fontWeight: FontWeight.w700,
-          color: p.accent,
+          fontWeight: FontWeight.w600,
+          color: p.textMuted,
         ),
       ),
     );
@@ -305,7 +348,7 @@ class Avatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: p.accentSoft,
+        color: p.overlay,
         border: Border.all(color: p.border),
       ),
       clipBehavior: Clip.antiAlias,

@@ -203,7 +203,7 @@ class _ProviderEditorState extends ConsumerState<ProviderEditor> {
             controller: controller,
             focusNode: focus,
             onChanged: (v) => setState(() => _model.text = v),
-            style: const TextStyle(fontFamily: 'monospace'),
+            style: SlashTheme.mono(size: 14),
             decoration: InputDecoration(
               labelText: 'Model',
               prefixIcon: const Icon(Icons.memory_rounded, size: 18),
@@ -375,7 +375,7 @@ class _GitHubConnectState extends ConsumerState<GitHubConnect> {
             children: [
               SelectableText(
                 _code!.userCode,
-                style: TextStyle(fontFamily: 'monospace', fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 4, color: p.accent),
+                style: SlashTheme.mono(size: 28, weight: FontWeight.w600, color: p.accent).copyWith(letterSpacing: 4),
               ),
               const SizedBox(width: Space.sm),
               IconButton(
