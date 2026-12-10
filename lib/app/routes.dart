@@ -31,6 +31,8 @@ abstract final class Routes {
   static String logs(String id, {required String kind, required String name}) =>
       '/ops/$id/logs?kind=$kind&name=${Uri.encodeQueryComponent(name)}';
   static const insights = '/insights';
+  static const kit = '/kit';
+  static String kitTool(String id, {String? input}) => input == null ? '/kit/$id' : '/kit/$id?q=${Uri.encodeQueryComponent(input)}';
   static const changes = '/changes';
   static const workspace = '/workspace';
   static const settings = '/settings';

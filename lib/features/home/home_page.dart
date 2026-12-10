@@ -344,7 +344,7 @@ class _AskBar extends ConsumerStatefulWidget {
 }
 
 class _AskBarState extends ConsumerState<_AskBar> {
-  late AgentMode _mode = ref.read(serversProvider).isNotEmpty ? AgentMode.ops : AgentMode.build;
+  late AgentMode _mode = AgentMode.ops;
 
   @override
   Widget build(BuildContext context) {

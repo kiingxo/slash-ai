@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/storage/prefs.dart';
+import '../features/kit/kit_page.dart';
+import '../features/kit/kit_tool_page.dart';
 import '../features/ops/audit_page.dart';
 import '../features/ops/handoff_page.dart';
 import '../features/ops/uptime_page.dart';
@@ -129,6 +131,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           _branch(Routes.insights, (_) => const InsightsPage()),
+          _branch(Routes.kit, (_) => const KitPage(), [
+            GoRoute(path: ':tool', builder: (_, s) => KitToolPage(toolId: s.pathParameters['tool']!, input: s.uri.queryParameters['q'])),
+          ]),
         ],
       ),
     ],
@@ -145,4 +150,5 @@ const shellDestinations = <({String label, IconData icon, IconData selected, Str
   (label: 'CI', icon: Icons.play_circle_outline_rounded, selected: Icons.play_circle_rounded, path: Routes.actions),
   (label: 'Servers', icon: Icons.dns_outlined, selected: Icons.dns_rounded, path: Routes.ops),
   (label: 'Insights', icon: Icons.insights_outlined, selected: Icons.insights_rounded, path: Routes.insights),
+  (label: 'Kit', icon: Icons.handyman_outlined, selected: Icons.handyman_rounded, path: Routes.kit),
 ];

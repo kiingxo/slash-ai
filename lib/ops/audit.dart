@@ -12,7 +12,9 @@ enum AuditSource {
   runbook('runbook'),
   delegate('delegate'),
   action('action'),
-  remote('workspace');
+  remote('workspace'),
+  kit('kit'),
+  sentinel('sentinel');
 
   const AuditSource(this.label);
 

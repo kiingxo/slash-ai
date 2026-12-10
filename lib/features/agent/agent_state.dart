@@ -15,9 +15,12 @@ import '../../ai/llm.dart';
 import '../../core/storage/prefs.dart';
 import '../../core/util/format.dart';
 import '../../env/env_state.dart';
+import '../../ai/agent/tools/kit_tools.dart';
 import '../../ai/agent/tools/security_tools.dart';
 import '../../env/environment.dart';
 import '../../github/github_state.dart';
+import '../../ops/audit.dart';
+import '../../ops/parsers.dart' show shellQuote;
 import '../../ops/ops_state.dart';
 import '../../ops/slashd/slashd_state.dart';
 import '../changes/changes_state.dart';
@@ -325,6 +328,22 @@ class AgentController extends Notifier<AgentRun> {
     return out;
   }
 
+  /// Runs a kit probe on a server for the agent, recorded in the audit log.
+  Future<String> _kitExec(String serverId, String command) async {
+    final server = ref.read(serversProvider).where((x) => x.id == serverId).firstOrNull;
+    final conn = await ref.read(sshPoolProvider).connect(serverId);
+    final r = await conn.run('sh -c ${shellQuote(command)}', timeout: const Duration(seconds: 60));
+    ref.read(auditLogProvider.notifier).record(
+      serverId: serverId,
+      serverName: server?.name ?? serverId,
+      source: AuditSource.agent,
+      command: command,
+      exitCode: r.exitCode,
+      elapsed: r.elapsed,
+    );
+    return [r.stdout, r.stderr].where((x) => x.trim().isNotEmpty).join('\n');
+  }
+
   List<AgentTool> _tools(AgentSession s, List<AgentEnvironment> envs) {
     final mode = s.mode;
     final repo = ref.read(repoContextProvider);
@@ -357,6 +376,8 @@ class AgentController extends Notifier<AgentRun> {
       tools.add(securityTool(servers: servers, pool: ref.read(sshPoolProvider)));
       tools.add(diskTool(servers: servers, pool: ref.read(sshPoolProvider)));
     }
+    // Network recon works with or without servers; servers add vantage points.
+    tools.addAll(kitAgentTools(servers: servers, exec: (id, cmd) => _kitExec(id, cmd)));
     final seen = <String>{};
     return [for (final t in tools) if (seen.add(t.name)) t];
   }

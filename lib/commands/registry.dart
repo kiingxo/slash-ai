@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/agent/delegate_state.dart';
-import '../ops/agents/cli_agents.dart';
 import '../ai/agent/prompts.dart';
 import '../ai/ai_settings.dart';
 import '../app/routes.dart';
 import '../core/util/fuzzy.dart';
 import '../design/design.dart';
 import '../features/agent/agent_state.dart';
+import '../features/agent/delegate_state.dart';
 import '../features/settings/theme_state.dart';
 import '../github/github_state.dart';
 import '../github/models.dart';
+import '../kit/kit_tools.dart';
+import '../ops/agents/cli_agents.dart';
 import '../ops/ops_state.dart';
 import 'command.dart';
 
@@ -340,6 +341,17 @@ final List<SlashCommand> builtInCommands = [
     group: 'Workspace',
     run: (c) async => c.ref.read(themeModeProvider.notifier).toggle(),
   ),
+  // ── Kit ────────────────────────────────────────────────────────────────
+  for (final t in kitTools)
+    SlashCommand(
+      name: t.id,
+      title: '${t.title}: ${t.blurb}',
+      hint: t.hint.isEmpty ? null : t.hint.split(' ').first,
+      icon: t.icon,
+      group: 'Kit',
+      run: (c) async => c.context.push(Routes.kitTool(t.id, input: c.args.isEmpty && t.needsInput ? null : c.args)),
+    ),
+  SlashCommand(name: 'kit', aliases: ['tools', 'recon'], title: 'Operator kit', icon: Icons.handyman_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.kit)),
 ];
 
 SlashCommand? findCommand(String name) =>
