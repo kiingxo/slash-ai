@@ -167,9 +167,10 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       items.addAll(recent.map((c) => _commandItem(c, group: 'Recent')));
     }
 
-    items.addAll(
-      fuzzyRank(q, builtInCommands, (c) => c.searchText, limit: q.isEmpty ? 8 : 6).map(_commandItem),
-    );
+    // Empty: the operator commands first. Code commands are a search away.
+    items.addAll(q.isEmpty
+        ? _suggested.map(findCommand).nonNulls.map(_commandItem)
+        : fuzzyRank(q, builtInCommands, (c) => c.searchText, limit: 6).map(_commandItem));
 
     final sessions = ref.read(agentSessionsProvider);
     items.addAll(fuzzyRank(q, sessions, (s) => s.title, limit: q.isEmpty ? 3 : 4).map(
@@ -207,6 +208,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     }
     return items;
   }
+
+  static const _suggested = ['incident', 'ssh', 'sentinel', 'dns', 'tls', 'http', 'claude', 'kit'];
 
   _Item _commandItem(SlashCommand c, {String? group}) => _Item(
     icon: c.icon,
