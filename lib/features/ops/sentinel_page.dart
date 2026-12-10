@@ -16,6 +16,7 @@ import '../../ops/slashd/slashd_state.dart';
 import '../agent/agent_state.dart';
 import '../agent/env_picker.dart';
 import '../shell/page_scaffold.dart';
+import 'native/slashd_panel.dart';
 
 /// Sensible first rules, all of which the sentinel can evaluate on the box.
 const starterRules = [
@@ -62,9 +63,8 @@ class SentinelPage extends ConsumerWidget {
             ? EmptyState(
                 icon: Icons.radar_rounded,
                 title: h == null ? 'slashd isn’t on this server yet' : 'slashd ${h.hello.version} is too old',
-                message:
-                    'Install or update slashd from the server page (Native agent). '
-                    'The sentinel ships inside it: one small binary, no runtime.',
+                message: 'The sentinel runs inside slashd, a small daemon that opens no ports.',
+                action: SlashdInstallButton(server: server, label: h == null ? 'Install slashd' : 'Update slashd'),
               )
             : ListView(
                 padding: EdgeInsets.fromLTRB(pad, Space.md, pad, Space.xxl),

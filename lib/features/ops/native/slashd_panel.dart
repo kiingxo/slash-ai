@@ -58,6 +58,43 @@ class SlashdPanel extends ConsumerWidget {
   }
 }
 
+/// Install (or update) button for slashd, for screens that need it.
+class SlashdInstallButton extends ConsumerStatefulWidget {
+  const SlashdInstallButton({super.key, required this.server, this.label = 'Install slashd'});
+
+  final ServerProfile server;
+  final String label;
+
+  @override
+  ConsumerState<SlashdInstallButton> createState() => _SlashdInstallButtonState();
+}
+
+class _SlashdInstallButtonState extends ConsumerState<SlashdInstallButton> {
+  bool _busy = false;
+
+  Future<void> _install() async {
+    setState(() => _busy = true);
+    try {
+      final v = await installSlashd(ref.read(sshPoolProvider), widget.server.id);
+      if (mounted) showToast(context, 'slashd $v running on ${widget.server.name}', tone: Tone.success);
+    } on Object catch (e) {
+      if (mounted) showToast(context, '$e', tone: Tone.danger);
+    } finally {
+      ref.invalidate(slashdProvider(widget.server.id));
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bundled = ref.watch(bundledSlashdVersionProvider).value;
+    return FilledButton(
+      onPressed: _busy || bundled == null ? null : _install,
+      child: Text(_busy ? 'Installing…' : bundled == null ? 'Not bundled in this build' : widget.label),
+    );
+  }
+}
+
 class _Install extends ConsumerStatefulWidget {
   const _Install({required this.server, this.error, this.bundled, this.update});
 
