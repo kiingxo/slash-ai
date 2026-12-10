@@ -26,9 +26,6 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  /// Bottom-bar slots on phones; the rest live under "More".
-  static const _primary = [0, 1, 2, 6];
-
   @override
   void initState() {
     super.initState();
@@ -84,7 +81,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         autofocus: true,
         child: Scaffold(
           body: body,
-          bottomNavigationBar: wide ? null : _BottomBar(current: widget.shell.currentIndex, primary: _primary, onSelect: _go),
+          bottomNavigationBar: wide ? null : _BottomBar(current: widget.shell.currentIndex, onSelect: _go),
         ),
       ),
     );
@@ -108,7 +105,7 @@ class _Sidebar extends ConsumerWidget {
       final d = shellDestinations[i];
       final selected = i == current;
       final tile = Material(
-        color: selected ? p.accentSoft : Colors.transparent,
+        color: selected ? p.raised : Colors.transparent,
         borderRadius: const BorderRadius.all(Radii.md),
         child: InkWell(
           borderRadius: const BorderRadius.all(Radii.md),
@@ -130,7 +127,7 @@ class _Sidebar extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  if (i < 9) Text('⌘${i + 1}', style: TextStyle(fontSize: 11, color: p.textFaint)),
+                  if (i < 9) Text('⌘${i + 1}', style: SlashTheme.mono(size: 10.5, color: p.textFaint)),
                 ],
               ],
             ),
@@ -145,7 +142,7 @@ class _Sidebar extends ConsumerWidget {
 
     return Container(
       width: narrow ? 72 : 248,
-      color: p.surface,
+      color: p.canvas,
       child: SafeArea(
         right: false,
         child: Padding(
@@ -158,15 +155,12 @@ class _Sidebar extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: narrow ? MainAxisAlignment.center : MainAxisAlignment.start,
                   children: [
-                    ClipRRect(
-                      borderRadius: const BorderRadius.all(Radii.sm),
-                      child: Image.asset('assets/slash.png', width: 28, height: 28),
-                    ),
+                    const SlashMark(size: 26),
                     if (!narrow) ...[
                       const SizedBox(width: Space.sm),
                       Text('slash', style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.4)),
                       const SizedBox(width: 6),
-                      const Pill('2.0', tone: Tone.accent),
+                      const Pill('2.0'),
                     ],
                   ],
                 ),
@@ -174,7 +168,7 @@ class _Sidebar extends ConsumerWidget {
               if (!narrow) ...[
                 _SearchBox(),
                 const SizedBox(height: Space.md),
-                const WorkspaceChip(),
+                const WorkspaceChip(expanded: true),
                 const SizedBox(height: Space.lg),
               ] else ...[
                 IconButton(
@@ -250,36 +244,89 @@ class _SearchBox extends StatelessWidget {
   }
 }
 
+/// Phone tab bar: four destinations around a raised command key.
 class _BottomBar extends ConsumerWidget {
-  const _BottomBar({required this.current, required this.primary, required this.onSelect});
+  const _BottomBar({required this.current, required this.onSelect});
 
   final int current;
-  final List<int> primary;
   final ValueChanged<int> onSelect;
+
+  /// Branch indexes shown as tabs (Today, Agent | PRs, Servers).
+  static const _left = [0, 1];
+  static const _right = [3, 6];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final inMore = !primary.contains(current);
-    final selectedIndex = inMore ? primary.length : primary.indexOf(current);
-    return NavigationBar(
-      selectedIndex: selectedIndex,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      onDestinationSelected: (i) {
-        if (i < primary.length) {
-          onSelect(primary[i]);
-        } else {
-          _showMore(context);
-        }
-      },
-      destinations: [
-        for (final i in primary)
-          NavigationDestination(
-            icon: Icon(shellDestinations[i].icon),
-            selectedIcon: Icon(shellDestinations[i].selected),
-            label: shellDestinations[i].label == 'Pull requests' ? 'PRs' : shellDestinations[i].label,
+    final p = context.palette;
+    Widget tab(int i) {
+      final d = shellDestinations[i];
+      final on = i == current;
+      final label = switch (d.label) {
+        'Pull requests' => 'PRs',
+        'Servers' => 'Fleet',
+        final l => l,
+      };
+      return Expanded(
+        child: Semantics(
+          selected: on,
+          button: true,
+          label: d.label,
+          child: InkResponse(
+            onTap: () => onSelect(i),
+            radius: 32,
+            child: SizedBox(
+              height: 56,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(on ? d.selected : d.icon, size: 21, color: on ? p.text : p.textFaint),
+                  const SizedBox(height: 4),
+                  Text(label.toUpperCase(), style: SlashTheme.label(p, size: 9.5, color: on ? p.text : p.textFaint)),
+                ],
+              ),
+            ),
           ),
-        const NavigationDestination(icon: Icon(Icons.grid_view_rounded), label: 'More'),
-      ],
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(color: p.canvas, border: Border(top: BorderSide(color: p.border))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.xs, 4, Space.xs, 2),
+          child: Row(
+            children: [
+              ..._left.map(tab),
+              Expanded(
+                child: Center(
+                  child: Tooltip(
+                    message: 'Commands',
+                    child: Material(
+                      color: p.accent,
+                      borderRadius: const BorderRadius.all(Radii.lg),
+                      child: InkWell(
+                        borderRadius: const BorderRadius.all(Radii.lg),
+                        onTap: () => showCommandPalette(context),
+                        onLongPress: () => _showMore(context),
+                        child: SizedBox(
+                          width: 54,
+                          height: 44,
+                          child: Center(
+                            child: Text('/', style: TextStyle(color: p.onAccent, fontWeight: FontWeight.w800, fontSize: 22, height: 1)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              ..._right.map(tab),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -288,33 +335,66 @@ class _BottomBar extends ConsumerWidget {
       context: context,
       builder: (sheet) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.md),
+          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const WorkspaceChip(),
-              const SizedBox(height: Space.sm),
-              for (var i = 0; i < shellDestinations.length; i++)
-                if (!primary.contains(i))
-                  ListTile(
-                    leading: Icon(shellDestinations[i].icon),
-                    title: Text(shellDestinations[i].label),
-                    selected: i == current,
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      onSelect(i);
-                    },
-                  ),
-              ListTile(
-                leading: const Icon(Icons.tune_rounded),
-                title: const Text('Settings'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  context.push(Routes.settings);
-                },
+              const SectionHeader('Jump to', padding: EdgeInsets.only(bottom: Space.sm)),
+              GridView.count(
+                shrinkWrap: true,
+                crossAxisCount: 4,
+                mainAxisSpacing: Space.sm,
+                crossAxisSpacing: Space.sm,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (var i = 0; i < shellDestinations.length; i++)
+                    _JumpTile(
+                      icon: shellDestinations[i].icon,
+                      label: shellDestinations[i].label == 'Pull requests' ? 'PRs' : shellDestinations[i].label,
+                      selected: i == current,
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        onSelect(i);
+                      },
+                    ),
+                ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _JumpTile extends StatelessWidget {
+  const _JumpTile({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: selected ? p.raised : p.canvas,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radii.md),
+        side: BorderSide(color: selected ? p.borderStrong : p.border),
+      ),
+      child: InkWell(
+        borderRadius: const BorderRadius.all(Radii.md),
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 20, color: selected ? p.accent : p.textMuted),
+            const SizedBox(height: 6),
+            Text(label.toUpperCase(), style: SlashTheme.label(p, size: 9.5, color: selected ? p.text : p.textMuted)),
+          ],
         ),
       ),
     );

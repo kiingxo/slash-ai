@@ -41,22 +41,31 @@ class PageScaffold extends ConsumerWidget {
     if (context.isCompact) {
       return Scaffold(
         appBar: AppBar(
-          leading: canPop ? const BackButton() : null,
+          toolbarHeight: 60,
+          leading: canPop
+              ? IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home),
+                  icon: const Icon(Icons.chevron_left_rounded, size: 28),
+                )
+              : null,
           titleSpacing: canPop ? 0 : Space.lg,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (subtitle != null)
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
                 Text(
                   subtitle!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: context.palette.textMuted, fontWeight: FontWeight.w400),
+                  style: SlashTheme.mono(size: 11, color: context.palette.textFaint, height: 1.2),
                 ),
+              ],
             ],
           ),
-          actions: [...actions, const StagedChangesButton(), const PaletteButton(), const SizedBox(width: 4)],
+          actions: [...actions, const StagedChangesButton(), const SizedBox(width: 4)],
           bottom: bottom == null
               ? null
               : PreferredSize(preferredSize: const Size.fromHeight(48), child: bottom!),
@@ -99,22 +108,12 @@ class PaletteButton extends StatelessWidget {
     return IconButton(
       tooltip: 'Commands',
       onPressed: () => showCommandPalette(context),
-      icon: Container(
-        width: 26,
-        height: 26,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: p.accentSoft,
-          borderRadius: const BorderRadius.all(Radii.sm),
-          border: Border.all(color: p.accent.withValues(alpha: 0.4)),
-        ),
-        child: Text('/', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 15)),
-      ),
+      icon: Text('/', style: SlashTheme.mono(size: 18, color: p.accent, weight: FontWeight.w600, height: 1)),
     );
   }
 }
 
-/// Badge showing how many files are staged; opens the ship screen.
+/// Mono "▤ 3" key showing how many files are staged; opens the ship screen.
 class StagedChangesButton extends ConsumerWidget {
   const StagedChangesButton({super.key});
 
@@ -125,12 +124,26 @@ class StagedChangesButton extends ConsumerWidget {
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: ActionChip(
-        avatar: Icon(Icons.rocket_launch_rounded, size: 16, color: p.accent),
-        label: Text('$count staged'),
-        side: BorderSide(color: p.accent.withValues(alpha: 0.4)),
-        backgroundColor: p.accentSoft,
-        onPressed: () => context.push(Routes.changes),
+      child: Tooltip(
+        message: '$count staged · review & ship',
+        child: Material(
+          color: p.accentSoft,
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radii.md),
+            side: BorderSide(color: p.accent.withValues(alpha: 0.6)),
+          ),
+          child: InkWell(
+            borderRadius: const BorderRadius.all(Radii.md),
+            onTap: () => context.push(Routes.changes),
+            child: SizedBox(
+              height: 36,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Center(child: Text('▤ $count', style: SlashTheme.mono(size: 12.5, color: p.accent, weight: FontWeight.w600, height: 1))),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -10,7 +10,7 @@ import '../../github/github_state.dart';
 import '../../github/models.dart';
 import '../changes/changes_state.dart';
 
-/// Compact chip showing the active repo/branch; tap to switch.
+/// Capsule showing the active repo and branch; tap to switch.
 class WorkspaceChip extends ConsumerWidget {
   const WorkspaceChip({super.key, this.expanded = false});
 
@@ -19,33 +19,47 @@ class WorkspaceChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ws = ref.watch(workspaceProvider);
+    final staged = ref.watch(stagedCountProvider);
     final p = context.palette;
-    return Panel(
-      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 10),
-      radius: Radii.md,
-      onTap: () => showWorkspacePicker(context),
-      child: Row(
-        children: [
-          Icon(Icons.folder_rounded, size: 18, color: p.accent),
-          const SizedBox(width: Space.sm),
-          Expanded(
-            child: ws == null
-                ? Text('Choose a repository', style: TextStyle(color: p.textMuted))
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(ws.repo.ref.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(
-                        '${ws.repo.ref.owner} · ${ws.branch}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: p.textMuted),
-                      ),
-                    ],
+    return Material(
+      color: p.surface,
+      shape: StadiumBorder(side: BorderSide(color: p.border)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => showWorkspacePicker(context),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                if (ws == null)
+                  Text('Choose a repository', style: TextStyle(color: p.textMuted))
+                else ...[
+                  Flexible(
+                    child: Text(ws.repo.ref.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '⎇ ${ws.branch}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SlashTheme.mono(size: 11.5, color: p.textMuted, height: 1.2),
+                    ),
+                  ),
+                  if (staged > 0) ...[
+                    const SizedBox(width: 10),
+                    Text('$staged staged', style: SlashTheme.mono(size: 11, color: p.accent, height: 1.2)),
+                  ],
+                ],
+                const SizedBox(width: 6),
+                Icon(Icons.unfold_more_rounded, size: 16, color: p.textFaint),
+              ],
+            ),
           ),
-          Icon(Icons.unfold_more_rounded, size: 18, color: p.textFaint),
-        ],
+        ),
       ),
     );
   }
