@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../agent/server_agent_panel.dart';
+import 'native/slashd_panel.dart';
 import '../../ai/agent/prompts.dart';
 import '../../app/routes.dart';
 import '../../core/util/format.dart';
@@ -11,6 +13,7 @@ import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../agent/agent_state.dart';
 import '../shell/page_scaffold.dart';
+import 'alerts_page.dart';
 import 'ops_widgets.dart';
 import 'server_form.dart';
 import 'server_sections.dart';
@@ -46,6 +49,7 @@ class ServerPage extends ConsumerWidget {
       subtitle: server.endpoint,
       showBack: true,
       actions: [
+        AlertsButton(serverId: serverId),
         IconButton(
           tooltip: 'Refresh',
           onPressed: t.refreshing ? null : refresh,
@@ -180,10 +184,13 @@ class _Dashboard extends ConsumerWidget {
     final wide = !context.isCompact && MediaQuery.sizeOf(context).width >= 900;
     final left = <Widget>[
       _Header(server: server, telemetry: telemetry, snapshot: snapshot),
-      _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
-      _QuickActions(server: server),
+      IncidentBanner(serverId: server.id),
+      if (snapshot.alerts.isNotEmpty) _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
       _Gauges(telemetry: telemetry, snapshot: snapshot),
       if (snapshot.alerts.isNotEmpty) _Alerts(alerts: snapshot.alerts),
+      ServerAgentPanel(server: server),
+      SlashdPanel(server: server),
+      _QuickActions(server: server),
     ];
     final sections = ServerSections(server: server, snapshot: snapshot);
     Widget column(List<Widget> children) => Column(

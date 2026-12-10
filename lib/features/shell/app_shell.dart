@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:go_router/go_router.dart';
 
+import '../agent/autopilot.dart';
 import '../../app/router.dart';
 import '../../app/routes.dart';
 import '../../commands/palette.dart';
@@ -37,7 +38,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     return confirm(
       context,
       title: 'Trust ${server.host}?',
-      message: 'First connection to this server. Its host key fingerprint is:\n\n$fingerprint\n\n'
+      message:
+          'First connection to this server. Its host key fingerprint is:\n\n$fingerprint\n\n'
           'If it matches what your provider shows, trust it. Slash will refuse to connect if it ever changes.',
       confirmLabel: 'Trust & connect',
     );
@@ -56,6 +58,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Investigates new incidents in the background while the app is open.
+    ref.watch(incidentAutopilotProvider);
     final wide = !context.isCompact;
     final body = wide
         ? Row(
@@ -158,7 +162,10 @@ class _Sidebar extends ConsumerWidget {
                     const SlashMark(size: 26),
                     if (!narrow) ...[
                       const SizedBox(width: Space.sm),
-                      Text('slash', style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                      Text(
+                        'slash',
+                        style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.4),
+                      ),
                       const SizedBox(width: 6),
                       const Pill('2.0'),
                     ],
@@ -187,7 +194,10 @@ class _Sidebar extends ConsumerWidget {
                       ? IconButton(
                           tooltip: '$staged staged',
                           onPressed: () => context.push(Routes.changes),
-                          icon: Badge(label: Text('$staged'), child: Icon(Icons.rocket_launch_rounded, color: p.accent)),
+                          icon: Badge(
+                            label: Text('$staged'),
+                            child: Icon(Icons.rocket_launch_rounded, color: p.accent),
+                          ),
                         )
                       : FilledButton.icon(
                           onPressed: () => context.push(Routes.changes),
@@ -232,9 +242,14 @@ class _SearchBox extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 10),
           child: Row(
             children: [
-              Text('/', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800)),
+              Text(
+                '/',
+                style: TextStyle(color: p.accent, fontWeight: FontWeight.w800),
+              ),
               const SizedBox(width: Space.sm),
-              Expanded(child: Text('Run a command…', style: TextStyle(color: p.textFaint))),
+              Expanded(
+                child: Text('Run a command…', style: TextStyle(color: p.textFaint)),
+              ),
               const Kbd('⌘K'),
             ],
           ),
@@ -252,8 +267,8 @@ class _BottomBar extends ConsumerWidget {
   final ValueChanged<int> onSelect;
 
   /// Branch indexes shown as tabs (Today, Agent | PRs, Servers).
-  static const _left = [0, 1];
-  static const _right = [3, 6];
+  static const _left = [0, 6];
+  static const _right = [1, 2];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -291,39 +306,53 @@ class _BottomBar extends ConsumerWidget {
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(color: p.canvas, border: Border(top: BorderSide(color: p.border))),
+      decoration: BoxDecoration(
+        color: p.canvas,
+        border: Border(top: BorderSide(color: p.border)),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.xs, 4, Space.xs, 2),
-          child: Row(
-            children: [
-              ..._left.map(tab),
-              Expanded(
-                child: Center(
-                  child: Tooltip(
-                    message: 'Commands',
-                    child: Material(
-                      color: p.accent,
-                      borderRadius: const BorderRadius.all(Radii.lg),
-                      child: InkWell(
+          child: SizedBox(
+            height: 58,
+            child: Row(
+              children: [
+                ..._left.map(tab),
+                Expanded(
+                  child: Center(
+                    child: Tooltip(
+                      message: 'Commands',
+                      child: Material(
+                        color: p.accent,
                         borderRadius: const BorderRadius.all(Radii.lg),
-                        onTap: () => showCommandPalette(context),
-                        onLongPress: () => _showMore(context),
-                        child: SizedBox(
-                          width: 54,
-                          height: 44,
-                          child: Center(
-                            child: Text('/', style: TextStyle(color: p.onAccent, fontWeight: FontWeight.w800, fontSize: 22, height: 1)),
+                        child: InkWell(
+                          borderRadius: const BorderRadius.all(Radii.lg),
+                          onTap: () => showCommandPalette(context),
+                          onLongPress: () => _showMore(context),
+                          child: SizedBox(
+                            width: 54,
+                            height: 44,
+                            child: Center(
+                              child: Text(
+                                '/',
+                                style: TextStyle(
+                                  color: p.onAccent,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 22,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              ..._right.map(tab),
-            ],
+                ..._right.map(tab),
+              ],
+            ),
           ),
         ),
       ),

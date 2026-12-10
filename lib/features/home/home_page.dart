@@ -13,7 +13,9 @@ import '../../github/github_state.dart';
 import '../../github/models.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
+import '../../ops/alerts/alerts_state.dart';
 import '../agent/agent_state.dart';
+import '../agent/incident_card.dart';
 import '../agent/agent_widgets.dart';
 import '../shell/workspace_picker.dart';
 
@@ -78,9 +80,13 @@ class HomePage extends ConsumerWidget {
     final runs = ref.watch(workspaceRunsProvider).value ?? const <WorkflowRun>[];
     final failing = _latestFailures(runs);
     final servers = ref.watch(serversProvider);
-    final needs = failing.length + reviews.length;
+    final incidents = ref.watch(activeIncidentsProvider).where((i) => i.active).toList()
+      ..sort((a, b) => b.severity.index.compareTo(a.severity.index));
+    final needs = incidents.length + failing.length + reviews.length;
     final needsAi = !(ai?.isReady ?? false);
     final needsGitHub = session == null;
+    final needsServer = servers.isEmpty;
+    final setup = needsAi || (needsServer && needsGitHub);
 
     return Scaffold(
       body: SafeArea(
@@ -119,26 +125,37 @@ class HomePage extends ConsumerWidget {
                   Text.rich(
                     TextSpan(children: [
                       TextSpan(
-                        text: needsAi || needsGitHub
+                        text: setup
                             ? 'Let’s get you set up.'
                             : needs == 0
                             ? 'Nothing needs you.'
                             : '${needs == 1 ? 'One thing needs' : '${_word(needs)} things need'} you.',
                       ),
                       TextSpan(
-                        text: needsAi || needsGitHub ? '\nTwo minutes, then it runs itself.' : '\nThe rest is handled.',
+                        text: setup ? '\nTwo minutes, then it watches itself.' : '\nThe rest is handled.',
                         style: TextStyle(color: p.textFaint),
                       ),
                     ]),
                     style: context.text.headlineMedium?.copyWith(fontSize: 30, height: 1.1),
                   ),
                   const SizedBox(height: 20),
-                  if (needsAi || needsGitHub) ...[
-                    _SetupCard(needsAi: needsAi, needsGitHub: needsGitHub),
+                  if (setup) ...[
+                    _SetupCard(needsAi: needsAi, needsServer: needsServer, needsGitHub: needsGitHub),
                     const SizedBox(height: Space.lg),
                   ],
+                  if (incidents.isNotEmpty) ...[
+                    SectionHeader(
+                      incidents.length == 1 ? 'incident' : '${incidents.length} incidents',
+                      accent: true,
+                      padding: const EdgeInsets.fromLTRB(2, 4, 0, 10),
+                      trailing: SectionLink('alerts', onTap: () => context.go(Routes.alerts)),
+                    ),
+                    for (final i in incidents.take(3)) IncidentCard(incident: i),
+                    const SizedBox(height: Space.md),
+                  ],
                   const _AskBar(),
-                  if (needs > 0) ...[
+                  _FleetStrip(servers: servers),
+                  if (failing.isNotEmpty || reviews.isNotEmpty) ...[
                     const SectionHeader('needs you', padding: EdgeInsets.fromLTRB(2, 22, 2, 10)),
                     for (final run in failing.take(2))
                       _AttentionCard(
@@ -160,7 +177,6 @@ class HomePage extends ConsumerWidget {
                         outlinedPrimary: true,
                       ),
                   ],
-                  _FleetStrip(servers: servers),
                   const _JumpRow(),
                   const _SessionsSection(),
                   if (session != null) const _InboxSection(),
@@ -265,9 +281,10 @@ class _Ticker extends ConsumerWidget {
 }
 
 class _SetupCard extends StatelessWidget {
-  const _SetupCard({required this.needsAi, required this.needsGitHub});
+  const _SetupCard({required this.needsAi, required this.needsServer, required this.needsGitHub});
 
   final bool needsAi;
+  final bool needsServer;
   final bool needsGitHub;
 
   @override
@@ -303,9 +320,16 @@ class _SetupCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          step(1, 'Connect a model', 'Claude, GPT, Gemini, OpenRouter or a local model.', needsAi),
-          step(2, 'Sign in to GitHub', 'Repos, pull requests, issues and Actions.', needsGitHub),
-          FilledButton(onPressed: () => context.push(Routes.settings), child: const Text('Set up')),
+          step(1, 'Connect a model', 'Claude, GPT, Gemini, OpenRouter or a local model. Your key, on this phone.', needsAi),
+          step(2, 'Add a server', 'SSH in once. Slash watches it, alerts you, and its agent can work inside it.', needsServer),
+          step(3, 'Link GitHub (optional)', 'Code, CI and deploys joined to what happens on your servers.', needsGitHub),
+          Row(
+            children: [
+              Expanded(child: FilledButton(onPressed: () => context.push(Routes.settings), child: const Text('Connect model'))),
+              const SizedBox(width: Space.sm),
+              Expanded(child: OutlinedButton(onPressed: () => context.go(Routes.ops), child: const Text('Add server'))),
+            ],
+          ),
         ],
       ),
     );
@@ -320,7 +344,7 @@ class _AskBar extends ConsumerStatefulWidget {
 }
 
 class _AskBarState extends ConsumerState<_AskBar> {
-  AgentMode _mode = AgentMode.build;
+  late AgentMode _mode = ref.read(serversProvider).isNotEmpty ? AgentMode.ops : AgentMode.build;
 
   @override
   Widget build(BuildContext context) {

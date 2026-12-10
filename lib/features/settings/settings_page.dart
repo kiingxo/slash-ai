@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../agent/autopilot.dart';
 import '../../ai/ai_settings.dart';
 import '../../app/routes.dart';
 import '../../core/config/env.dart';
@@ -68,6 +69,18 @@ class SettingsPage extends ConsumerWidget {
                     : 'Connect a provider to use the agent, reviews and diagnosis.',
                 const ProviderEditor(),
                 icon: Icons.auto_awesome_rounded,
+              ),
+              section(
+                'Incident autopilot',
+                'When an alert fires, an agent investigates the server read-only right away: timeline, '
+                    'log patterns, metrics. You open the app to a likely cause and a fix to approve.',
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: ref.watch(autopilotEnabledProvider),
+                  onChanged: (v) => ref.read(autopilotEnabledProvider.notifier).set(v),
+                  title: const Text('Investigate new incidents automatically'),
+                ),
+                icon: Icons.radar_rounded,
               ),
               section(
                 'GitHub',
