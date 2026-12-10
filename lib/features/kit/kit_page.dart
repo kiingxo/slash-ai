@@ -26,8 +26,9 @@ class KitPage extends ConsumerWidget {
     final pad = context.isCompact ? Space.md : Space.lg;
     return PageScaffold(
       title: 'Kit',
-      subtitle:
-          '${kitTools.length} tools · ${servers.length} vantage point${servers.length == 1 ? '' : 's'} + this phone',
+      subtitle: servers.isEmpty
+          ? '${kitTools.length} tools · from this phone'
+          : '${kitTools.length} tools · from this phone or ${servers.length} server${servers.length == 1 ? '' : 's'}',
       body: ListView(
         padding: EdgeInsets.fromLTRB(pad, Space.md, pad, Space.xxl),
         children: [
