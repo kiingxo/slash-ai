@@ -50,17 +50,9 @@ Future<T?> showOpsSheet<T>(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (sheet)
-        Center(
-          child: Container(
-            margin: const EdgeInsets.only(top: Space.sm),
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(color: p.borderStrong, borderRadius: BorderRadius.circular(2)),
-          ),
-        ),
+      // On phones the theme's sheet drag handle sits above this row.
       Padding(
-        padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.sm, 0),
+        padding: EdgeInsets.fromLTRB(Space.lg, sheet ? 0 : Space.md, Space.sm, 0),
         child: Row(
           children: [
             Expanded(

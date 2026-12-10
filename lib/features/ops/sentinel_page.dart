@@ -296,7 +296,9 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
                       : () => _do(
                           channels.isEmpty
                               ? 'Test incident recorded below. Add a channel to be notified.'
-                              : 'Test sent. Check your channels.', () => _svc.test(ai: s.aiOn)),
+                              : 'Test sent. Check your channels.',
+                          () => _svc.test(ai: s.aiOn),
+                        ),
                   icon: const Icon(Icons.notifications_active_outlined),
                   label: const Text('Test'),
                 ),
@@ -575,6 +577,7 @@ class _McpSection extends ConsumerStatefulWidget {
 class _McpSectionState extends ConsumerState<_McpSection> {
   bool _writes = false;
   bool _exec = false;
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
@@ -584,68 +587,85 @@ class _McpSectionState extends ConsumerState<_McpSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('connect your coding agent'),
-        Text(
-          'Run one of these on your laptop. Claude Code, Codex or Gemini CLI then get this server as tools over SSH: '
-          'overview, metrics, logs, incidents and file reads. Read-only unless you allow more. '
-          'Your laptop needs key-based SSH to this server, since the agent cannot type a password.',
-          style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          children: [
-            FilterChip(
-              label: const Text('allow file writes'),
-              selected: _writes,
-              onSelected: (v) => setState(() => _writes = v),
-            ),
-            FilterChip(
-              label: const Text('allow commands'),
-              selected: _exec,
-              onSelected: (v) => setState(() => _exec = v),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        for (final e in cmds.entries)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-            decoration: BoxDecoration(
-              color: p.surface,
-              border: Border.all(color: p.border),
-              borderRadius: const BorderRadius.all(Radii.md),
-            ),
+        const SectionHeader('coding agents'),
+        InkWell(
+          borderRadius: const BorderRadius.all(Radii.md),
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(e.key, style: SlashTheme.label(p, size: 10.5)),
-                      const SizedBox(height: 4),
-                      SelectableText(e.value, style: SlashTheme.mono(size: 11.5, color: p.text, height: 1.4)),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Copy',
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: e.value));
-                    showToast(context, 'Copied. Paste it in a terminal on your laptop.');
-                  },
-                  icon: const Icon(Icons.copy_rounded, size: 18),
-                ),
+                Icon(Icons.terminal_rounded, size: 18, color: p.textMuted),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('Give Claude Code, Codex or Gemini CLI this server as tools')),
+                Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: p.textFaint),
               ],
             ),
           ),
-        if (_exec)
+        ),
+        if (_open) ...[
           Text(
-            'With commands allowed, the coding agent can run anything this SSH user can. Use it on servers you would '
-            'hand a shell to.',
-            style: TextStyle(color: p.warning, fontSize: 12),
+            'Run one of these on your laptop. Claude Code, Codex or Gemini CLI then get this server as tools over SSH: '
+            'overview, metrics, logs, incidents and file reads. Read-only unless you allow more. '
+            'Your laptop needs key-based SSH to this server, since the agent cannot type a password.',
+            style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4),
           ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilterChip(
+                label: const Text('allow file writes'),
+                selected: _writes,
+                onSelected: (v) => setState(() => _writes = v),
+              ),
+              FilterChip(
+                label: const Text('allow commands'),
+                selected: _exec,
+                onSelected: (v) => setState(() => _exec = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final e in cmds.entries)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              decoration: BoxDecoration(
+                color: p.surface,
+                border: Border.all(color: p.border),
+                borderRadius: const BorderRadius.all(Radii.md),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.key, style: SlashTheme.label(p, size: 10.5)),
+                        const SizedBox(height: 4),
+                        SelectableText(e.value, style: SlashTheme.mono(size: 11.5, color: p.text, height: 1.4)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Copy',
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: e.value));
+                      showToast(context, 'Copied. Paste it in a terminal on your laptop.');
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          if (_exec)
+            Text(
+              'With commands allowed, the coding agent can run anything this SSH user can. Use it on servers you would '
+              'hand a shell to.',
+              style: TextStyle(color: p.warning, fontSize: 12),
+            ),
+        ],
       ],
     );
   }
