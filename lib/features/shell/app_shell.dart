@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:re_editor/re_editor.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
@@ -49,8 +50,11 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   bool _typing() {
     final focus = FocusManager.instance.primaryFocus;
-    return focus?.context?.widget is EditableText ||
-        (focus?.context != null && focus!.context!.findAncestorWidgetOfExactType<EditableText>() != null);
+    final ctx = focus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null ||
+        ctx.findAncestorWidgetOfExactType<CodeEditor>() != null;
   }
 
   @override
