@@ -691,7 +691,8 @@ class _SessionsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sessions = ref.watch(agentSessionsProvider);
+    // Sessions that never got a message (a send that failed, say) are noise here.
+    final sessions = ref.watch(agentSessionsProvider).where((s) => s.history.isNotEmpty).toList();
     if (sessions.isEmpty) return const SizedBox.shrink();
     return _RuledSection(
       title: 'agent sessions',

@@ -86,7 +86,7 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sessions = ref.watch(agentSessionsProvider);
+    final sessions = ref.watch(agentSessionsProvider).where((s) => s.history.isNotEmpty).toList();
     final p = context.palette;
     final ai = ref.watch(aiSettingsProvider).value;
 
