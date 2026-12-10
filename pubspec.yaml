@@ -41,7 +41,6 @@ flutter:
   assets:
     - assets/icons/
     - assets/slash.png
-    - assets/slash2.png
     - assets/slashd/
 
   fonts:
@@ -59,10 +58,14 @@ flutter:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
+  remove_alpha_ios: true
   image_path: "assets/slash.png"
   min_sdk_android: 21
+  adaptive_icon_background: "#FF6B2C"
+  adaptive_icon_foreground: "assets/icons/launcher_foreground.png"
+  adaptive_icon_monochrome: "assets/icons/launcher_monochrome.png"
   web:
     generate: true
     image_path: "assets/slash.png"
-    background_color: "#09090B"
-    theme_color: "#09090B"
+    background_color: "#0B0B0A"
+    theme_color: "#0B0B0A"
