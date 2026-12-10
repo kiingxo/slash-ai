@@ -29,129 +29,141 @@ class RunbooksView extends ConsumerWidget {
         ),
       );
     }
-    return ListView.separated(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 96),
-      itemCount: runbooks.length,
-      separatorBuilder: (_, _) => const SizedBox(height: Space.sm),
-      itemBuilder: (context, i) {
-        final r = runbooks[i];
-        final target = r.serverId == null ? null : servers.where((s) => s.id == r.serverId).firstOrNull;
-        return Center(
+      children: [
+        Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 860),
-            child: _RunbookCard(runbook: r, target: target, canRun: servers.isNotEmpty),
+            child: RuledList(
+              children: [
+                for (final r in runbooks)
+                  _RunbookRow(
+                    runbook: r,
+                    target: r.serverId == null ? null : servers.where((s) => s.id == r.serverId).firstOrNull,
+                    canRun: servers.isNotEmpty,
+                  ),
+              ],
+            ),
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
 
-class _RunbookCard extends ConsumerWidget {
-  const _RunbookCard({required this.runbook, required this.target, required this.canRun});
+/// One runbook: name and a one-line summary; tap to see its commands.
+class _RunbookRow extends ConsumerStatefulWidget {
+  const _RunbookRow({required this.runbook, required this.target, required this.canRun});
 
   final Runbook runbook;
   final ServerProfile? target;
   final bool canRun;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RunbookRow> createState() => _RunbookRowState();
+}
+
+class _RunbookRowState extends ConsumerState<_RunbookRow> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
     final p = context.palette;
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.sm, Space.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.playlist_play_rounded, color: p.accent, size: 20),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                child: Text(
-                  runbook.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: canRun ? () => showRunbookRunner(context, runbook) : null,
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('Run'),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'More',
-                onSelected: (v) async {
-                  if (v == 'edit') await showRunbookEditor(context, runbook: runbook);
-                  if (v == 'delete' && context.mounted) {
-                    final ok = await confirm(
-                      context,
-                      title: 'Delete "${runbook.name}"?',
-                      message: 'The runbook is removed from this device. Nothing runs.',
-                      confirmLabel: 'Delete',
-                      destructive: true,
-                    );
-                    if (ok) await ref.read(runbooksProvider.notifier).remove(runbook.id);
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: ListTile(leading: Icon(Icons.edit_rounded), title: Text('Edit'), dense: true),
-                  ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('Delete'), dense: true),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          if (runbook.description.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(right: Space.sm),
-              child: Text(runbook.description, style: TextStyle(color: p.textMuted, fontSize: 13)),
-            ),
-          ],
-          const SizedBox(height: Space.sm),
-          Container(
-            margin: const EdgeInsets.only(right: Space.sm),
-            padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-            decoration: BoxDecoration(
-              color: p.canvas,
-              borderRadius: const BorderRadius.all(Radii.md),
-              border: Border.all(color: p.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final runbook = widget.runbook;
+    final meta = [
+      '${runbook.steps.length} step${runbook.steps.length == 1 ? '' : 's'}',
+      runbook.stopOnError ? 'stops on error' : 'continues on error',
+      ?widget.target?.name,
+    ].join(' · ');
+    return InkWell(
+      onTap: () => setState(() => _open = !_open),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.md, 10, 0, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                for (final s in runbook.steps.take(4))
-                  Text(
-                    '\$ $s',
-                    style: SlashTheme.mono(size: 11.5, color: p.textMuted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        runbook.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _open || runbook.description.isEmpty ? meta : runbook.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SlashTheme.mono(size: 11, color: p.textFaint),
+                      ),
+                    ],
                   ),
-                if (runbook.steps.length > 4)
-                  Text('+ ${runbook.steps.length - 4} more', style: TextStyle(fontSize: 11.5, color: p.textFaint)),
+                ),
+                IconButton(
+                  tooltip: 'Run',
+                  onPressed: widget.canRun ? () => showRunbookRunner(context, runbook) : null,
+                  icon: Icon(Icons.play_arrow_rounded, color: widget.canRun ? p.accent : p.textFaint),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  onSelected: (v) async {
+                    if (v == 'edit') await showRunbookEditor(context, runbook: runbook);
+                    if (v == 'delete' && context.mounted) {
+                      final ok = await confirm(
+                        context,
+                        title: 'Delete "${runbook.name}"?',
+                        message: 'The runbook is removed from this device. Nothing runs.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
+                      );
+                      if (ok) await ref.read(runbooksProvider.notifier).remove(runbook.id);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: ListTile(leading: Icon(Icons.edit_rounded), title: Text('Edit'), dense: true),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('Delete'), dense: true),
+                    ),
+                  ],
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              Pill('${runbook.steps.length} steps', icon: Icons.format_list_numbered_rounded),
-              Pill(
-                runbook.stopOnError ? 'Stops on error' : 'Continues on error',
-                tone: runbook.stopOnError ? Tone.info : Tone.neutral,
+            if (_open) ...[
+              if (runbook.description.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, right: Space.md),
+                  child: Text(runbook.description, style: TextStyle(color: p.textMuted, fontSize: 13)),
+                ),
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(0, Space.sm, Space.md, 0),
+                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                decoration: BoxDecoration(
+                  color: p.canvas,
+                  borderRadius: const BorderRadius.all(Radii.md),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final s in runbook.steps)
+                      Text('\$ $s', style: SlashTheme.mono(size: 11.5, color: p.textMuted)),
+                  ],
+                ),
               ),
-              if (target != null) Pill(target!.name, tone: Tone.accent, icon: Icons.dns_rounded),
             ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
