@@ -1,0 +1,289 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../ai/agent/prompts.dart';
+import '../ai/ai_settings.dart';
+import '../app/routes.dart';
+import '../core/util/fuzzy.dart';
+import '../design/design.dart';
+import '../features/agent/agent_state.dart';
+import '../features/settings/theme_state.dart';
+import '../github/github_state.dart';
+import '../github/models.dart';
+import '../ops/ops_state.dart';
+import 'command.dart';
+
+void _go(CommandContext c, String location) => c.context.go(location);
+
+void _needs(CommandContext c, String message) => showToast(c.context, message, tone: Tone.warning);
+
+RepoRef? _repo(CommandContext c) => c.ref.read(workspaceProvider)?.ref;
+
+void _agent(CommandContext c, AgentMode mode, String prompt, {String? title}) {
+  if (c.ref.read(llmProvider) == null) {
+    _needs(c, 'Add an AI provider in Settings first.');
+    _go(c, Routes.settings);
+    return;
+  }
+  final id = startAgent(c.ref, mode: mode, prompt: prompt, title: title);
+  _go(c, Routes.agentSession(id));
+}
+
+/// Every built-in command.
+final List<SlashCommand> builtInCommands = [
+  // ── Agent ──────────────────────────────────────────────────────────────
+  SlashCommand(
+    name: 'build',
+    aliases: ['do', 'make'],
+    title: 'Build something',
+    hint: 'what to change',
+    description: 'Agent explores the repo and stages a change for review.',
+    icon: Icons.auto_awesome_rounded,
+    group: 'Agent',
+    run: (c) async {
+      if (c.args.isEmpty) {
+        final s = c.ref.read(agentSessionsProvider.notifier).create(mode: AgentMode.build);
+        return _go(c, Routes.agentSession(s.id));
+      }
+      _agent(c, AgentMode.build, c.args);
+    },
+  ),
+  SlashCommand(
+    name: 'ask',
+    aliases: ['q', 'explain'],
+    title: 'Ask about the code',
+    hint: 'question',
+    description: 'Read-only answers grounded in the repo, CI and history.',
+    icon: Icons.forum_rounded,
+    group: 'Agent',
+    run: (c) async {
+      if (c.args.isEmpty) {
+        final s = c.ref.read(agentSessionsProvider.notifier).create(mode: AgentMode.ask);
+        return _go(c, Routes.agentSession(s.id));
+      }
+      _agent(c, AgentMode.ask, c.args);
+    },
+  ),
+  SlashCommand(
+    name: 'fix',
+    title: 'Fix an issue',
+    hint: '#issue',
+    description: 'Reads the issue, finds the cause and stages a fix.',
+    icon: Icons.healing_rounded,
+    group: 'Agent',
+    run: (c) async {
+      final n = parseNumber(c.args);
+      final repo = _repo(c);
+      if (n == null || repo == null) return _needs(c, 'Usage: /fix #123 (with a repo selected)');
+      _agent(
+        c,
+        AgentMode.build,
+        'Fix issue #$n in ${repo.fullName}. Read the issue and its comments with get_issue, '
+        'find the root cause in the code, and stage a minimal, well-tested fix.',
+        title: 'Fix #$n',
+      );
+    },
+  ),
+  SlashCommand(
+    name: 'review',
+    title: 'AI review a pull request',
+    hint: '#pr',
+    description: 'Opens the PR and drafts review comments for you to post.',
+    icon: Icons.rate_review_rounded,
+    group: 'Agent',
+    run: (c) async {
+      final n = parseNumber(c.args);
+      final repo = _repo(c);
+      if (n == null || repo == null) return _go(c, Routes.pulls);
+      _go(c, '${Routes.pull(repo, n)}?review=1');
+    },
+  ),
+  SlashCommand(
+    name: 'diagnose',
+    aliases: ['why'],
+    title: 'Diagnose failing CI',
+    description: 'Reads the latest failing run’s logs and explains the cause.',
+    icon: Icons.bug_report_rounded,
+    group: 'Agent',
+    run: (c) async {
+      final repo = _repo(c);
+      if (repo == null) return _needs(c, 'Pick a repository first.');
+      _agent(
+        c,
+        AgentMode.ask,
+        'Find the most recent failing GitHub Actions run in ${repo.fullName} (list_ci_runs), '
+        'read its failure logs, and explain the root cause and the fix. ${c.args}',
+        title: 'Diagnose CI',
+      );
+    },
+  ),
+  SlashCommand(
+    name: 'incident',
+    aliases: ['oncall'],
+    title: 'Investigate a server',
+    hint: 'server or symptom',
+    description: 'Ops agent checks health and logs, proposing commands for your OK.',
+    icon: Icons.local_fire_department_rounded,
+    group: 'Agent',
+    run: (c) async {
+      if (c.ref.read(serversProvider).isEmpty) {
+        _needs(c, 'Add a server in Ops first.');
+        return _go(c, Routes.ops);
+      }
+      _agent(
+        c,
+        AgentMode.ops,
+        c.args.isEmpty
+            ? 'Check the health of all my servers and tell me if anything needs attention.'
+            : 'Investigate: ${c.args}',
+        title: 'Incident',
+      );
+    },
+  ),
+  SlashCommand(
+    name: 'new',
+    title: 'New agent session',
+    icon: Icons.add_comment_rounded,
+    group: 'Agent',
+    run: (c) async {
+      final s = c.ref.read(agentSessionsProvider.notifier).create(mode: AgentMode.build);
+      _go(c, Routes.agentSession(s.id));
+    },
+  ),
+  SlashCommand(
+    name: 'ship',
+    aliases: ['commit', 'changes'],
+    title: 'Review & ship staged changes',
+    description: 'Diff, commit message, branch and pull request in one step.',
+    icon: Icons.rocket_launch_rounded,
+    group: 'Code',
+    run: (c) async => _go(c, Routes.changes),
+  ),
+
+  // ── Navigation ─────────────────────────────────────────────────────────
+  SlashCommand(name: 'home', title: 'Today', icon: Icons.space_dashboard_rounded, group: 'Go to', run: (c) async => _go(c, Routes.home)),
+  SlashCommand(name: 'agent', title: 'Agent sessions', icon: Icons.auto_awesome_rounded, group: 'Go to', run: (c) async => _go(c, Routes.agent)),
+  SlashCommand(
+    name: 'open',
+    aliases: ['code', 'file'],
+    title: 'Open file',
+    hint: 'path',
+    icon: Icons.code_rounded,
+    group: 'Go to',
+    run: (c) async => _go(c, c.args.isEmpty ? Routes.code : Routes.codeFile(c.args)),
+  ),
+  SlashCommand(name: 'prs', aliases: ['pulls'], title: 'Pull requests', icon: Icons.merge_type_rounded, group: 'Go to', run: (c) async => _go(c, Routes.pulls)),
+  SlashCommand(
+    name: 'issues',
+    title: 'Issues',
+    hint: '#number',
+    icon: Icons.adjust_rounded,
+    group: 'Go to',
+    run: (c) async {
+      final n = parseNumber(c.args);
+      final repo = _repo(c);
+      _go(c, n != null && repo != null ? Routes.issue(repo, n) : Routes.issues);
+    },
+  ),
+  SlashCommand(name: 'ci', aliases: ['actions', 'runs'], title: 'CI runs', icon: Icons.play_circle_outline_rounded, group: 'Go to', run: (c) async => _go(c, Routes.actions)),
+  SlashCommand(name: 'ops', aliases: ['servers'], title: 'Servers', icon: Icons.dns_rounded, group: 'Go to', run: (c) async => _go(c, Routes.ops)),
+  SlashCommand(name: 'insights', aliases: ['pulse', 'report'], title: 'Repo insights', icon: Icons.insights_rounded, group: 'Go to', run: (c) async => _go(c, Routes.insights)),
+  SlashCommand(name: 'settings', aliases: ['prefs'], title: 'Settings', icon: Icons.tune_rounded, group: 'Go to', run: (c) async => _go(c, Routes.settings)),
+
+  // ── Ops ────────────────────────────────────────────────────────────────
+  SlashCommand(
+    name: 'ssh',
+    aliases: ['term', 'terminal'],
+    title: 'Open a terminal',
+    hint: 'server',
+    icon: Icons.terminal_rounded,
+    group: 'Ops',
+    run: (c) async {
+      final servers = c.ref.read(serversProvider);
+      if (servers.isEmpty) return _go(c, Routes.ops);
+      final match = c.args.isEmpty ? servers.first : fuzzyRank(c.args, servers, (s) => '${s.name} ${s.host}').firstOrNull;
+      if (match == null) return _needs(c, 'No server matches “${c.args}”.');
+      _go(c, Routes.terminal(match.id));
+    },
+  ),
+  SlashCommand(
+    name: 'server',
+    aliases: ['status'],
+    title: 'Server dashboard',
+    hint: 'server',
+    icon: Icons.monitor_heart_rounded,
+    group: 'Ops',
+    run: (c) async {
+      final servers = c.ref.read(serversProvider);
+      final match = c.args.isEmpty ? servers.firstOrNull : fuzzyRank(c.args, servers, (s) => '${s.name} ${s.host}').firstOrNull;
+      _go(c, match == null ? Routes.ops : Routes.server(match.id));
+    },
+  ),
+  SlashCommand(
+    name: 'logs',
+    title: 'Tail container logs',
+    hint: 'container',
+    icon: Icons.receipt_long_rounded,
+    group: 'Ops',
+    run: (c) async {
+      final servers = c.ref.read(serversProvider);
+      if (servers.isEmpty || c.args.isEmpty) return _go(c, Routes.ops);
+      _go(c, Routes.logs(servers.first.id, kind: 'container', name: c.args.split(' ').first));
+    },
+  ),
+
+  // ── Workspace ──────────────────────────────────────────────────────────
+  SlashCommand(
+    name: 'repo',
+    title: 'Switch repository',
+    hint: 'owner/name',
+    icon: Icons.folder_copy_rounded,
+    group: 'Workspace',
+    run: (c) async {
+      final repos = await c.ref.read(reposProvider.future);
+      final match = fuzzyRank(c.args, repos, (r) => r.ref.fullName).firstOrNull;
+      if (match == null) return _needs(c, 'No repository matches “${c.args}”.');
+      await c.ref.read(workspaceProvider.notifier).select(match);
+      if (c.context.mounted) showToast(c.context, 'Switched to ${match.ref.fullName}', tone: Tone.success);
+    },
+  ),
+  SlashCommand(
+    name: 'branch',
+    aliases: ['checkout'],
+    title: 'Switch branch',
+    hint: 'branch',
+    icon: Icons.alt_route_rounded,
+    group: 'Workspace',
+    run: (c) async {
+      final ws = c.ref.read(workspaceProvider);
+      if (ws == null) return _needs(c, 'Pick a repository first.');
+      final branches = await c.ref.read(branchesProvider(ws.ref).future);
+      final match = fuzzyRank(c.args, branches, (b) => b).firstOrNull;
+      if (match == null) return _needs(c, 'No branch matches “${c.args}”.');
+      await c.ref.read(workspaceProvider.notifier).switchBranch(match);
+      if (c.context.mounted) showToast(c.context, 'On $match', tone: Tone.success);
+    },
+  ),
+  SlashCommand(
+    name: 'model',
+    title: 'Switch AI model',
+    hint: 'model id',
+    icon: Icons.memory_rounded,
+    group: 'Workspace',
+    run: (c) async {
+      if (c.args.isEmpty) return _go(c, Routes.settings);
+      await c.ref.read(aiSettingsProvider.notifier).setModel(c.args);
+      if (c.context.mounted) showToast(c.context, 'Model set to ${c.args}', tone: Tone.success);
+    },
+  ),
+  SlashCommand(
+    name: 'theme',
+    title: 'Toggle light / dark',
+    icon: Icons.contrast_rounded,
+    group: 'Workspace',
+    run: (c) async => c.ref.read(themeModeProvider.notifier).toggle(),
+  ),
+];
+
+SlashCommand? findCommand(String name) =>
+    builtInCommands.where((c) => c.matches(name.toLowerCase())).firstOrNull;

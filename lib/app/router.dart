@@ -1,0 +1,123 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/storage/prefs.dart';
+import '../features/actions/actions_page.dart';
+import '../features/agent/agent_page.dart';
+import '../features/changes/changes_page.dart';
+import '../features/code/code_page.dart';
+import '../features/home/home_page.dart';
+import '../features/insights/insights_page.dart';
+import '../features/issues/issues_page.dart';
+import '../features/onboarding/onboarding_page.dart';
+import '../features/ops/ops_page.dart';
+import '../features/pulls/pulls_page.dart';
+import '../features/settings/settings_page.dart';
+import '../features/shell/app_shell.dart';
+import '../github/models.dart';
+import 'routes.dart';
+
+final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+RepoRef _repo(GoRouterState s) => RepoRef(s.pathParameters['owner']!, s.pathParameters['repo']!);
+
+int _int(GoRouterState s, String key) => int.tryParse(s.pathParameters[key] ?? '') ?? 0;
+
+StatefulShellBranch _branch(String path, Widget Function(GoRouterState) page, [List<RouteBase> routes = const []]) =>
+    StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: path,
+          pageBuilder: (context, state) => NoTransitionPage(child: page(state)),
+          routes: routes,
+        ),
+      ],
+    );
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final prefs = ref.read(prefsProvider);
+  return GoRouter(
+    navigatorKey: _rootKey,
+    initialLocation: (prefs.flag(PrefKeys.onboarded) ?? false) ? Routes.home : Routes.onboarding,
+    routes: [
+      GoRoute(path: Routes.onboarding, builder: (_, _) => const OnboardingPage()),
+      GoRoute(
+        path: Routes.settings,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const SettingsPage(),
+      ),
+      GoRoute(
+        path: Routes.changes,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const ChangesPage(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(shell: shell),
+        branches: [
+          _branch(Routes.home, (_) => const HomePage()),
+          _branch(Routes.agent, (_) => const AgentHubPage(), [
+            GoRoute(path: ':id', builder: (_, s) => AgentChatPage(sessionId: s.pathParameters['id']!)),
+          ]),
+          _branch(Routes.code, (s) => CodePage(initialPath: s.uri.queryParameters['path'])),
+          _branch(Routes.pulls, (_) => const PullsPage(), [
+            GoRoute(
+              path: ':owner/:repo/:number',
+              builder: (_, s) => PullDetailPage(
+                repo: _repo(s),
+                number: _int(s, 'number'),
+                autoReview: s.uri.queryParameters['review'] == '1',
+              ),
+            ),
+          ]),
+          _branch(Routes.issues, (_) => const IssuesPage(), [
+            GoRoute(
+              path: ':owner/:repo/:number',
+              builder: (_, s) => IssueDetailPage(repo: _repo(s), number: _int(s, 'number')),
+            ),
+          ]),
+          _branch(Routes.actions, (_) => const ActionsPage(), [
+            GoRoute(
+              path: ':owner/:repo/:runId',
+              builder: (_, s) => RunDetailPage(repo: _repo(s), runId: _int(s, 'runId')),
+            ),
+          ]),
+          _branch(Routes.ops, (_) => const OpsPage(), [
+            GoRoute(
+              path: ':serverId',
+              builder: (_, s) => ServerPage(serverId: s.pathParameters['serverId']!),
+              routes: [
+                GoRoute(
+                  path: 'terminal',
+                  parentNavigatorKey: _rootKey,
+                  builder: (_, s) => TerminalPage(serverId: s.pathParameters['serverId']!),
+                ),
+                GoRoute(
+                  path: 'logs',
+                  builder: (_, s) => LogsPage(
+                    serverId: s.pathParameters['serverId']!,
+                    kind: s.uri.queryParameters['kind'] ?? 'container',
+                    name: s.uri.queryParameters['name'] ?? '',
+                  ),
+                ),
+              ],
+            ),
+          ]),
+          _branch(Routes.insights, (_) => const InsightsPage()),
+        ],
+      ),
+    ],
+  );
+});
+
+/// Destinations in the order of the shell branches above.
+const shellDestinations = <({String label, IconData icon, IconData selected, String path})>[
+  (label: 'Today', icon: Icons.space_dashboard_outlined, selected: Icons.space_dashboard_rounded, path: Routes.home),
+  (label: 'Agent', icon: Icons.auto_awesome_outlined, selected: Icons.auto_awesome_rounded, path: Routes.agent),
+  (label: 'Code', icon: Icons.code_rounded, selected: Icons.code_rounded, path: Routes.code),
+  (label: 'Pull requests', icon: Icons.merge_type_rounded, selected: Icons.merge_type_rounded, path: Routes.pulls),
+  (label: 'Issues', icon: Icons.adjust_rounded, selected: Icons.adjust_rounded, path: Routes.issues),
+  (label: 'CI', icon: Icons.play_circle_outline_rounded, selected: Icons.play_circle_rounded, path: Routes.actions),
+  (label: 'Servers', icon: Icons.dns_outlined, selected: Icons.dns_rounded, path: Routes.ops),
+  (label: 'Insights', icon: Icons.insights_outlined, selected: Icons.insights_rounded, path: Routes.insights),
+];
