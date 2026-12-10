@@ -111,11 +111,6 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.xxl),
             children: [
-              const SectionHeader('agent', accent: true, padding: EdgeInsets.only(top: Space.sm, bottom: Space.sm)),
-              Text('What should Slash do?', style: context.text.headlineMedium),
-              const SizedBox(height: 6),
-              Text(_mode.blurb, style: TextStyle(color: p.textMuted, height: 1.45)),
-              const SizedBox(height: Space.lg),
               EnvPicker(value: _target ?? _defaultTarget(), onChanged: (t) => setState(() => _target = t)),
               const SizedBox(height: Space.md),
               Composer(
@@ -135,24 +130,19 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
                   child: TextButton.icon(
                     onPressed: () => context.go(Routes.delegate(server: _serverOf(_target ?? _defaultTarget() ?? ''))),
                     icon: const Icon(Icons.smart_toy_outlined, size: 18),
-                    label: const Text('Or hand it to Claude Code, Codex or Gemini on the server →'),
+                    label: const Text('Hand it to a coding agent on the server →'),
                   ),
                 ),
-              const SizedBox(height: Space.sm),
-              for (final s in _suggestions())
+              for (final s in _suggestions().take(3))
                 _Suggestion(
                   text: s,
                   onTap: s.startsWith('Pick') || s.startsWith('Add a server') ? null : () => _start(s),
                 ),
               SectionHeader('sessions', padding: const EdgeInsets.fromLTRB(2, Space.xl, 2, Space.sm), trailing: Text('${sessions.length}', style: SlashTheme.mono(size: 11.5, color: p.textFaint))),
               if (sessions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: Space.xl),
-                  child: EmptyState(
-                    icon: Icons.auto_awesome_rounded,
-                    title: 'No sessions yet',
-                    message: 'Agents read your code, CI and servers, stage changes for review, and ask before touching anything live.',
-                  ),
+                Text(
+                  'No sessions yet. The agent asks before touching anything live.',
+                  style: TextStyle(color: p.textFaint, fontSize: 13),
                 )
               else
                 DecoratedBox(
@@ -557,12 +547,19 @@ class _Suggestion extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: kTouch),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
           child: Row(
             children: [
               Text('↳', style: SlashTheme.mono(size: 13, color: onTap == null ? p.textFaint : p.accent, height: 1.2)),
               const SizedBox(width: 10),
-              Expanded(child: Text(text, style: TextStyle(color: onTap == null ? p.textFaint : p.textMuted))),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: onTap == null ? p.textFaint : p.textMuted),
+                ),
+              ),
             ],
           ),
         ),
