@@ -80,8 +80,8 @@ class _OpsPageState extends ConsumerState<OpsPage> with SingleTickerProviderStat
         isScrollable: true,
         tabAlignment: TabAlignment.start,
         tabs: [
-          Tab(text: servers.isEmpty ? 'Servers' : 'Servers (${servers.length})'),
-          const Tab(text: 'Runbooks'),
+          const Tab(text: 'SERVERS'),
+          const Tab(text: 'RUNBOOKS'),
         ],
       ),
       floatingActionButton: context.isCompact && showFab

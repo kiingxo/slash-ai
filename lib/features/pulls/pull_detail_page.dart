@@ -115,8 +115,8 @@ class _PullDetailPageState extends ConsumerState<PullDetailPage> with SingleTick
           tabAlignment: context.isCompact ? TabAlignment.fill : TabAlignment.start,
           padding: context.isCompact ? null : const EdgeInsets.symmetric(horizontal: Space.lg),
           tabs: [
-            const Tab(text: 'Overview'),
-            Tab(text: pr == null || pr.changedFiles == 0 ? 'Files' : 'Files ${pr.changedFiles}'),
+            const Tab(text: 'OVERVIEW'),
+            Tab(text: pr == null || pr.changedFiles == 0 ? 'FILES' : 'FILES ${pr.changedFiles}'),
             Tab(
               child: Row(
                 mainAxisSize: MainAxisSize.min,

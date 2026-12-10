@@ -244,8 +244,8 @@ abstract final class SlashTheme {
       tabBarTheme: TabBarThemeData(
         labelColor: p.text,
         unselectedLabelColor: p.textFaint,
-        labelStyle: label(p, color: p.text, size: 11.5),
-        unselectedLabelStyle: label(p, size: 11.5),
+        labelStyle: label(p, color: p.text, size: 10.5),
+        unselectedLabelStyle: label(p, size: 10.5),
         indicatorColor: p.accent,
         indicator: UnderlineTabIndicator(borderSide: BorderSide(color: p.accent, width: 2)),
         dividerColor: p.border,
