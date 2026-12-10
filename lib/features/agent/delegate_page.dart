@@ -130,54 +130,73 @@ class _DelegatePageState extends ConsumerState<DelegatePage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final c in CliAgent.values)
-                          _AgentRow(
-                            agent: c,
-                            version: a.versions[c],
-                            installed: a.installed.contains(c),
-                            selected: c == agent,
-                            onTap: a.installed.contains(c) ? () => setState(() => _agent = c) : null,
-                          ),
-                        if (a.installed.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              'None found on this server. Install one there, e.g.\nnpm i -g @anthropic-ai/claude-code\nnpm i -g @openai/codex\nnpm i -g @google/gemini-cli',
-                              style: SlashTheme.mono(size: 11.5, color: p.textMuted, height: 1.5),
+                          if (a.installed.contains(c))
+                            _AgentRow(
+                              agent: c,
+                              version: a.versions[c],
+                              installed: true,
+                              selected: c == agent,
+                              onTap: () => setState(() => _agent = c),
                             ),
+                        if (a.installed.isEmpty)
+                          Panel(
+                            padding: const EdgeInsets.all(Space.md),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('No coding agent on this server yet'),
+                                const SizedBox(height: 6),
+                                SelectableText(
+                                  'npm i -g @anthropic-ai/claude-code\nnpm i -g @openai/codex\nnpm i -g @google/gemini-cli',
+                                  style: SlashTheme.mono(size: 11.5, color: p.textMuted, height: 1.5),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (a.installed.length < CliAgent.values.length)
+                          Text(
+                            'not installed: ${CliAgent.values.where((c) => !a.installed.contains(c)).map((c) => c.binary).join(', ')}',
+                            style: SlashTheme.mono(size: 11, color: p.textFaint),
                           ),
                       ],
                     ),
                   ),
-                const SectionHeader('autonomy'),
-                for (final a in CliAutonomy.values)
-                  RadioListTile<CliAutonomy>(
-                    value: a,
-                    groupValue: _autonomy,
-                    onChanged: (v) => setState(() => _autonomy = v!),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text(a.label, style: TextStyle(fontWeight: FontWeight.w600, color: a == CliAutonomy.full ? p.danger : null)),
-                    subtitle: Text(a.blurb, style: TextStyle(color: p.textMuted, fontSize: 12.5)),
+                if (agent != null) ...[
+                  const SectionHeader('autonomy'),
+                  SegmentedButton<CliAutonomy>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final a in CliAutonomy.values)
+                        ButtonSegment(
+                          value: a,
+                          label: Text(a.label, style: TextStyle(color: a == CliAutonomy.full ? p.danger : null)),
+                        ),
+                    ],
+                    selected: {_autonomy},
+                    onSelectionChanged: (v) => setState(() => _autonomy = v.first),
                   ),
-                const SectionHeader('working directory'),
-                TextField(
-                  controller: _cwd,
-                  autocorrect: false,
-                  style: SlashTheme.mono(size: 13, color: p.text),
-                  decoration: const InputDecoration(hintText: '~/app or /srv/api', isDense: true),
-                ),
-                if (keyAvailable) ...[
-                  const SizedBox(height: Space.sm),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _lendKey,
-                    onChanged: (v) => setState(() => _lendKey = v),
-                    title: Text('Lend my ${agent.providerId} key for this run'),
-                    subtitle: Text(
-                      'Only if ${agent.binary} isn\'t logged in on the server. Sent over SSH on stdin, never stored there.',
-                      style: TextStyle(color: p.textMuted, fontSize: 12.5),
+                  const SizedBox(height: 6),
+                  Text(_autonomy.blurb, style: TextStyle(color: p.textMuted, fontSize: 12.5)),
+                  const SectionHeader('working directory'),
+                  TextField(
+                    controller: _cwd,
+                    autocorrect: false,
+                    style: SlashTheme.mono(size: 13, color: p.text),
+                    decoration: const InputDecoration(hintText: '~/app or /srv/api', isDense: true),
+                  ),
+                  if (keyAvailable) ...[
+                    const SizedBox(height: Space.sm),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _lendKey,
+                      onChanged: (v) => setState(() => _lendKey = v),
+                      title: Text('Lend my ${agent.providerId} key for this run'),
+                      subtitle: Text(
+                        'Only if ${agent.binary} isn\'t logged in on the server. Sent over SSH on stdin, never stored there.',
+                        style: TextStyle(color: p.textMuted, fontSize: 12.5),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
                 if (history.isNotEmpty) ...[
                   const SectionHeader('recent'),
