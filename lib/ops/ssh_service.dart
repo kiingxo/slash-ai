@@ -27,6 +27,20 @@ class SshSecret {
 
 /// Called when a server presents a host key we have not pinned yet.
 /// Return true to trust (and pin) it.
+/// dartssh2 hands over the fingerprint as the bytes of an OpenSSH-style
+/// `SHA256:<base64>` string. Show that text, the form `ssh-keygen -l` and
+/// cloud consoles print; fall back to hex for anything else.
+String hostKeyFingerprint(List<int> bytes) {
+  final text = String.fromCharCodes(bytes);
+  if (RegExp(r'^(SHA256|MD5):[A-Za-z0-9+/=:]+$').hasMatch(text)) return text;
+  return _hex(bytes);
+}
+
+String _hex(List<int> bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(':');
+
+/// Pins saved before the readable form were stored as hex of the same bytes.
+bool pinMatches(String pinned, List<int> bytes) => pinned == hostKeyFingerprint(bytes) || pinned == _hex(bytes);
+
 typedef TrustHostKey = Future<bool> Function(ServerProfile server, String fingerprint);
 
 /// One live, authenticated SSH connection.
@@ -73,15 +87,15 @@ class SshConnection {
       onPasswordRequest: server.auth == SshAuth.password ? () => secret.password : null,
       keepAliveInterval: const Duration(seconds: 20),
       onVerifyHostKey: (type, fingerprint) async {
-        final hex = fingerprint.map((b) => b.toRadixString(16).padLeft(2, '0')).join(':');
+        final fp = hostKeyFingerprint(fingerprint);
         final pinned = server.hostKey;
         if (pinned != null) {
-          if (pinned == hex) return true;
-          mismatch = hex;
+          if (pinMatches(pinned, fingerprint)) return true;
+          mismatch = fp;
           return false;
         }
-        final ok = await trust(server, '$type $hex');
-        if (ok) onPinned?.call(hex);
+        final ok = await trust(server, '$type $fp');
+        if (ok) onPinned?.call(fp);
         return ok;
       },
     );
