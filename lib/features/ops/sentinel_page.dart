@@ -41,7 +41,7 @@ class SentinelPage extends ConsumerWidget {
     final handle = ref.watch(slashdProvider(serverId));
     return PageScaffold(
       title: 'Sentinel',
-      subtitle: '${server.name} watches itself, even with this phone off',
+      subtitle: 'runs on ${server.name}, phone or not',
       showBack: true,
       actions: [
         IconButton(
