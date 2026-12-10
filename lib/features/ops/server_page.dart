@@ -401,6 +401,12 @@ class _QuickActions extends StatelessWidget {
             action(Icons.receipt_long_outlined, 'Audit log', () => context.push(Routes.audit(server: server.id))),
           ],
         ),
+        const SizedBox(height: Space.sm),
+        Row(
+          children: [
+            action(Icons.radar_rounded, 'Sentinel', () => context.push(Routes.sentinel(server.id))),
+          ],
+        ),
       ],
     );
   }

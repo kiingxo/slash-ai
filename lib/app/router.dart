@@ -7,6 +7,7 @@ import '../features/kit/kit_page.dart';
 import '../features/kit/kit_tool_page.dart';
 import '../features/ops/audit_page.dart';
 import '../features/ops/handoff_page.dart';
+import '../features/ops/sentinel_page.dart';
 import '../features/ops/uptime_page.dart';
 import '../features/agent/delegate_page.dart';
 import '../features/ops/fleet_run_page.dart';
@@ -108,6 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: 'alerts', builder: (_, s) => AlertsPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(path: 'run', builder: (_, _) => const FleetRunPage()),
             GoRoute(path: 'uptime', builder: (_, _) => const UptimePage()),
+            GoRoute(path: 'sentinel/:id', builder: (_, s) => SentinelPage(serverId: s.pathParameters['id']!)),
             GoRoute(path: 'handoff', builder: (_, _) => const HandoffPage()),
             GoRoute(path: 'audit', builder: (_, s) => AuditPage(serverId: s.uri.queryParameters['server'])),
             GoRoute(

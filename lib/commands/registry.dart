@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -262,6 +264,21 @@ final List<SlashCommand> builtInCommands = [
       final match = c.args.isEmpty ? servers.first : fuzzyRank(c.args, servers, (s) => '${s.name} ${s.host}').firstOrNull;
       if (match == null) return _needs(c, 'No server matches “${c.args}”.');
       _go(c, Routes.terminal(match.id));
+    },
+  ),
+  SlashCommand(
+    name: 'sentinel',
+    aliases: ['watch', 'mcp', 'listener'],
+    title: 'Server sentinel: alerts and AI diagnosis from the box',
+    hint: 'server',
+    icon: Icons.radar_rounded,
+    group: 'Ops',
+    run: (c) async {
+      final servers = c.ref.read(serversProvider);
+      if (servers.isEmpty) return _go(c, Routes.ops);
+      final match = c.args.isEmpty ? servers.first : fuzzyRank(c.args, servers, (s) => '${s.name} ${s.host}').firstOrNull;
+      if (match == null) return _needs(c, 'No server matches “${c.args}”.');
+      unawaited(c.context.push(Routes.sentinel(match.id)));
     },
   ),
   SlashCommand(
