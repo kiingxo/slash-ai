@@ -17,6 +17,7 @@ import '../../ops/alerts/alerts_state.dart';
 import '../agent/agent_state.dart';
 import '../agent/incident_card.dart';
 import '../agent/agent_widgets.dart';
+import '../ops/ops_widgets.dart';
 import '../shell/workspace_picker.dart';
 
 final reviewRequestsProvider = FutureProvider.autoDispose<List<PullRequest>>((ref) async {
@@ -107,12 +108,19 @@ class HomePage extends ConsumerWidget {
                       const SlashMark(size: 30),
                       const SizedBox(width: 10),
                       Expanded(child: session == null ? const SizedBox.shrink() : const Align(alignment: Alignment.centerLeft, child: WorkspaceChip())),
-                      const SizedBox(width: 10),
+                      _InfoButton(
+                        badge: setup,
+                        onTap: () => showOpsSheet<void>(
+                          context,
+                          title: 'Today',
+                          builder: (_) => _SetupCard(needsAi: needsAi, needsServer: needsServer, needsGitHub: needsGitHub),
+                        ),
+                      ),
                       _AccountButton(user: session?.user),
                     ],
                   ),
                   const SizedBox(height: Space.lg),
-                  _Ticker(reviews: reviews.length, failing: failing.length, servers: servers),
+                  _Ticker(reviews: reviews.length, failing: failing.length, servers: servers, github: session != null),
                   const SizedBox(height: 20),
                   Text.rich(
                     TextSpan(children: [
@@ -122,27 +130,15 @@ class HomePage extends ConsumerWidget {
                     style: SlashTheme.label(p),
                   ),
                   const SizedBox(height: Space.sm),
-                  Text.rich(
-                    TextSpan(children: [
-                      TextSpan(
-                        text: setup
-                            ? 'Let’s get you set up.'
-                            : needs == 0
-                            ? 'Nothing needs you.'
-                            : '${needs == 1 ? 'One thing needs' : '${_word(needs)} things need'} you.',
-                      ),
-                      TextSpan(
-                        text: setup ? '\nTwo minutes, then it watches itself.' : '\nThe rest is handled.',
-                        style: TextStyle(color: p.textFaint),
-                      ),
-                    ]),
-                    style: context.text.headlineMedium?.copyWith(fontSize: 30, height: 1.1),
+                  Text(
+                    needs > 0
+                        ? '${needs == 1 ? 'One thing needs' : '${_word(needs)} things need'} you.'
+                        : servers.isEmpty
+                        ? 'Nothing watched yet.'
+                        : 'Nothing needs you.',
+                    style: context.text.headlineMedium?.copyWith(fontSize: 24, height: 1.15),
                   ),
-                  const SizedBox(height: 20),
-                  if (setup) ...[
-                    _SetupCard(needsAi: needsAi, needsServer: needsServer, needsGitHub: needsGitHub),
-                    const SizedBox(height: Space.lg),
-                  ],
+                  const SizedBox(height: Space.md),
                   if (incidents.isNotEmpty) ...[
                     SectionHeader(
                       incidents.length == 1 ? 'incident' : '${incidents.length} incidents',
@@ -177,7 +173,7 @@ class HomePage extends ConsumerWidget {
                         outlinedPrimary: true,
                       ),
                   ],
-                  const _JumpRow(),
+                  if (session != null) const _JumpRow(),
                   const _SessionsSection(),
                   if (session != null) const _InboxSection(),
                 ],
@@ -206,6 +202,41 @@ class HomePage extends ConsumerWidget {
     5 => 'Five',
     _ => '$n',
   };
+}
+
+class _InfoButton extends StatelessWidget {
+  const _InfoButton({required this.badge, required this.onTap});
+
+  /// Marks unfinished setup.
+  final bool badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Tooltip(
+      message: 'About Today and setup',
+      child: InkResponse(
+        onTap: onTap,
+        radius: 24,
+        child: SizedBox.square(
+          dimension: kTouch,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(Icons.info_outline_rounded, color: p.textMuted),
+              if (badge)
+                Positioned(
+                  top: 11,
+                  right: 10,
+                  child: Container(width: 8, height: 8, decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _AccountButton extends StatelessWidget {
@@ -247,8 +278,9 @@ class _Dot extends StatelessWidget {
 
 /// One-line mono status strip under the header.
 class _Ticker extends ConsumerWidget {
-  const _Ticker({required this.reviews, required this.failing, required this.servers});
+  const _Ticker({required this.reviews, required this.failing, required this.servers, required this.github});
 
+  final bool github;
   final int reviews;
   final int failing;
   final List<ServerProfile> servers;
@@ -268,8 +300,10 @@ class _Ticker extends ConsumerWidget {
     ]);
     return Text.rich(
       TextSpan(children: [
-        item(reviews > 0 ? p.accent : p.textFaint, '$reviews review${reviews == 1 ? '' : 's'}'),
-        item(failing > 0 ? p.danger : p.success, failing > 0 ? '$failing failing' : 'ci green'),
+        if (github) ...[
+          item(reviews > 0 ? p.accent : p.textFaint, '$reviews review${reviews == 1 ? '' : 's'}'),
+          item(failing > 0 ? p.danger : p.success, failing > 0 ? '$failing failing' : 'ci green'),
+        ],
         if (servers.isNotEmpty) item(up == servers.take(6).length ? p.success : p.warning, '$up/${servers.take(6).length} up'),
       ]),
       maxLines: 1,
@@ -310,24 +344,43 @@ class _SetupCard extends StatelessWidget {
         ],
       ),
     );
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border.all(color: p.borderStrong),
-        borderRadius: const BorderRadius.all(Radii.lg),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            'Today shows only what needs you: incidents, your servers, and agent sessions. '
+            'Everything else stays a tap away behind the / button.',
+            style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.45),
+          ),
+          const SizedBox(height: Space.lg),
+          Text('SETUP', style: SlashTheme.label(p, size: 10.5, color: p.textFaint)),
+          const SizedBox(height: Space.sm),
           step(1, 'Connect a model', 'Claude, GPT, Gemini, OpenRouter or a local model. Your key, on this phone.', needsAi),
           step(2, 'Add a server', 'SSH in once. Slash watches it, alerts you, and its agent can work inside it.', needsServer),
           step(3, 'Link GitHub (optional)', 'Code, CI and deploys joined to what happens on your servers.', needsGitHub),
           Row(
             children: [
-              Expanded(child: FilledButton(onPressed: () => context.push(Routes.settings), child: const Text('Connect model'))),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    context.push(Routes.settings);
+                  },
+                  child: Text(needsAi ? 'Connect model' : 'Settings'),
+                ),
+              ),
               const SizedBox(width: Space.sm),
-              Expanded(child: OutlinedButton(onPressed: () => context.go(Routes.ops), child: const Text('Add server'))),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    context.go(Routes.ops);
+                  },
+                  child: Text(needsServer ? 'Add server' : 'Fleet'),
+                ),
+              ),
             ],
           ),
         ],
