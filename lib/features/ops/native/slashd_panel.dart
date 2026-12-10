@@ -235,16 +235,9 @@ class _LiveState extends State<_Live> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
-          'live',
-          accent: true,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              StatusDot(tone: s == null ? Tone.neutral : Tone.success, pulse: true),
-              Text('1s', style: SlashTheme.mono(size: 11.5, color: p.textFaint)),
-            ],
-          ),
+        TabBarRow(
+          leading: StatusDot(tone: s == null ? Tone.neutral : Tone.success, pulse: true),
+          summary: s == null ? 'connecting to slashd' : 'streaming every second',
         ),
         Container(
           padding: const EdgeInsets.all(14),
@@ -424,7 +417,10 @@ class _Timeline extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('what changed', trailing: SectionLink('refresh', onTap: () => ref.invalidate(_timelineProvider(handle)))),
+        TabBarRow(
+          summary: 'last 24 hours',
+          actions: [SectionLink('refresh', onTap: () => ref.invalidate(_timelineProvider(handle)))],
+        ),
         events.when(
           loading: () => const LinearProgressIndicator(minHeight: 1),
           error: (e, _) => Text('$e', style: SlashTheme.mono(size: 11.5, color: p.danger)),

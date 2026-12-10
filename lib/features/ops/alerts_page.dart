@@ -118,37 +118,6 @@ class _AlertTabsState extends State<_AlertTabs> {
   }
 }
 
-/// Rows inside one bordered container, separated by hairlines.
-class RuledList extends StatelessWidget {
-  const RuledList({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border.all(color: p.border),
-        borderRadius: const BorderRadius.all(Radii.lg),
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.all(Radii.lg),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, c) in children.indexed) ...[if (i > 0) Divider(height: 1, color: p.border), c],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Hint extends StatelessWidget {
   const _Hint(this.text);
 
@@ -234,11 +203,12 @@ class _IncidentsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
-          'incidents',
-          trailing: recent.isEmpty
-              ? null
-              : SectionLink('clear resolved', onTap: () => ref.read(incidentsProvider.notifier).clearResolved()),
+        TabBarRow(
+          summary: all.isEmpty ? null : '${active.length} open · ${recent.length} resolved',
+          actions: [
+            if (recent.isNotEmpty)
+              SectionLink('clear resolved', onTap: () => ref.read(incidentsProvider.notifier).clearResolved()),
+          ],
         ),
         RuledList(
           children: [
@@ -408,9 +378,9 @@ class _RulesSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
-          'rules',
-          trailing: SectionLink('add', onTap: () => showRuleEditor(context, serverId: serverId)),
+        TabBarRow(
+          summary: '${rules.length} rule${rules.length == 1 ? '' : 's'} · ${rules.where((r) => r.enabled).length} on',
+          actions: [SectionLink('add', onTap: () => showRuleEditor(context, serverId: serverId))],
         ),
         RuledList(
           children: [
@@ -557,7 +527,10 @@ class _ChannelsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('channels', trailing: SectionLink('add', onTap: () => showChannelEditor(context))),
+        TabBarRow(
+          summary: channels.isEmpty ? 'nobody is notified yet' : '${channels.length} channel${channels.length == 1 ? '' : 's'}',
+          actions: [SectionLink('add', onTap: () => showChannelEditor(context))],
+        ),
         RuledList(
           children: [
             if (channels.isEmpty)
@@ -622,7 +595,7 @@ class _WatchdogSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader('watchdog'),
+        const TabBarRow(summary: 'runs on the server every minute'),
         RuledList(
           children: [
             const _Hint(

@@ -70,3 +70,40 @@ class LineTabs<T> extends StatelessWidget {
     );
   }
 }
+
+/// The line under a tab: a short summary and the tab's actions, without
+/// repeating the tab's name as a heading.
+class TabBarRow extends StatelessWidget {
+  const TabBarRow({super.key, this.summary, this.leading, this.actions = const []});
+
+  final String? summary;
+
+  /// Shown before the summary (a status dot, say).
+  final Widget? leading;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, Space.sm, 2, Space.sm),
+      child: SizedBox(
+        height: 34,
+        child: Row(
+          children: [
+            ?leading,
+            Expanded(
+              child: Text(
+                summary ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SlashTheme.mono(size: 11.5, color: p.textFaint),
+              ),
+            ),
+            ...actions,
+          ],
+        ),
+      ),
+    );
+  }
+}

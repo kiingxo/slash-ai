@@ -489,3 +489,34 @@ Future<bool> confirm(
   );
   return ok ?? false;
 }
+
+/// Rows inside one bordered container, separated by hairlines.
+class RuledList extends StatelessWidget {
+  const RuledList({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border.all(color: p.border),
+        borderRadius: const BorderRadius.all(Radii.lg),
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radii.lg),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, c) in children.indexed) ...[if (i > 0) Divider(height: 1, color: p.border), c],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
