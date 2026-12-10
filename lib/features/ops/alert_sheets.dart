@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../ai/agent/prompts.dart';
 import '../../app/routes.dart';
 import '../../core/util/format.dart';
 import '../../design/design.dart';
@@ -14,7 +13,7 @@ import '../../ops/alerts/alerts_state.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../../ops/parsers.dart' show safeName;
-import '../agent/agent_state.dart';
+import '../agent/autopilot.dart';
 import 'alerts_page.dart';
 import 'ops_widgets.dart';
 
@@ -106,20 +105,22 @@ class _IncidentSheet extends ConsumerWidget {
               if (serverId != null)
                 OutlinedButton.icon(
                   onPressed: () {
-                    final id = startAgent(
-                      ref,
-                      mode: AgentMode.ops,
-                      prompt:
-                          'Alert "${i.title}" ${i.active ? 'is firing' : 'fired'} on server "${i.serverName}" '
-                          '(${i.detail}). Investigate the cause and propose a fix.',
-                      title: 'Incident: ${i.title}',
-                    );
+                    final id = investigateFromWidget(ref, i);
                     Navigator.pop(context);
                     context.go(Routes.agentSession(id));
                   },
                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: const Text('Investigate'),
+                  label: Text(ref.read(incidentSessionsProvider).containsKey(i.id) ? 'Investigation' : 'Investigate'),
                 ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final id = writePostmortemFromWidget(ref, i);
+                  Navigator.pop(context);
+                  context.go(Routes.agentSession(id));
+                },
+                icon: const Icon(Icons.description_outlined, size: 18),
+                label: const Text('Postmortem'),
+              ),
               if (serverId != null)
                 OutlinedButton(
                   onPressed: () {

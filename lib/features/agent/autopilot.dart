@@ -120,3 +120,50 @@ final incidentAutopilotProvider = Provider<void>((ref) {
     }
   });
 });
+
+/// The postmortem prompt: blameless, evidence first, built from the incident,
+/// the investigation (when there is one) and the server's own timeline.
+String postmortemPrompt(Incident i, {String? investigation}) {
+  final dur = (i.resolvedAt ?? DateTime.now()).difference(i.firedAt);
+  return '''
+Write a blameless postmortem for this incident on ${i.serverName.isEmpty ? 'the server' : i.serverName}.
+
+Incident: ${i.title}
+Severity: ${i.severity.name}
+Fired: ${i.firedAt.toIso8601String()}
+${i.resolvedAt == null ? 'Status: still open' : 'Resolved: ${i.resolvedAt!.toIso8601String()} (after ${dur.inMinutes} min)'}
+${i.value.isEmpty ? '' : 'Value: ${i.value}\n'}${i.detail.isEmpty ? '' : 'Detail: ${i.detail}\n'}${investigation == null ? '' : '\nWhat the investigation found:\n$investigation\n'}
+Read-only. First gather facts: use `server_timeline` around the window
+(changes in the hours before it fired), `log_patterns` on the affected
+service, and `server_metrics` with history if available. Never guess a
+timestamp; cite where each fact came from.
+
+Then write it in Markdown with exactly these sections:
+# <one-line title>
+**Summary** · 2–3 sentences.
+**Impact** · who/what was affected, for how long.
+**Timeline** · a table: time | event | source.
+**Root cause** · the chain of causes, not just the trigger.
+**Resolution** · what fixed it (or what is still needed).
+**What went well / what didn't**
+**Action items** · a table: action | type (prevent/detect/mitigate) | priority.
+'''.trim();
+}
+
+/// Starts a postmortem session for [incident]. Returns the session id.
+String writePostmortemFromWidget(WidgetRef ref, Incident incident) {
+  final linked = ref.read(incidentSessionsProvider)[incident.id];
+  String? findings;
+  if (linked != null) {
+    final s = ref.read(agentSessionsProvider).where((s) => s.id == linked).firstOrNull;
+    final text = s?.preview;
+    if (text != null && text.isNotEmpty) findings = text.length > 6000 ? text.substring(0, 6000) : text;
+  }
+  final session = ref.read(agentSessionsProvider.notifier).create(
+    mode: AgentMode.ask,
+    title: 'Postmortem · ${incident.title}',
+    target: incident.serverId == null ? null : 'server:${incident.serverId}',
+  );
+  unawaited(ref.read(agentProvider(session.id).notifier).send(postmortemPrompt(incident, investigation: findings)));
+  return session.id;
+}
