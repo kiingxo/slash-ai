@@ -98,43 +98,28 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.xxl),
             children: [
-              Panel(
-                padding: const EdgeInsets.all(Space.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('What should Slash do?', style: context.text.titleLarge),
-                    const SizedBox(height: 4),
-                    Text(_mode.blurb, style: TextStyle(color: p.textMuted)),
-                    const SizedBox(height: Space.md),
-                    ModePicker(value: _mode, onChanged: (m) => setState(() => _mode = m)),
-                    const SizedBox(height: Space.md),
-                    Composer(
-                      hint: switch (_mode) {
-                        AgentMode.build => 'Describe a change, a bug or a feature…',
-                        AgentMode.ask => 'Ask about the code, CI or history…',
-                        AgentMode.ops => 'Describe a symptom or a task on your servers…',
-                      },
-                      onSubmit: _start,
-                      onCommand: (text) => runInput(context, ref, text),
-                    ),
-                    const SizedBox(height: Space.md),
-                    Wrap(
-                      spacing: Space.sm,
-                      runSpacing: Space.sm,
-                      children: [
-                        for (final s in _suggestions())
-                          ActionChip(
-                            label: Text(s),
-                            avatar: Icon(Icons.north_east_rounded, size: 14, color: p.textMuted),
-                            onPressed: s.startsWith('Pick') || s.startsWith('Add a server') ? null : () => _start(s),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+              const SectionHeader('agent', accent: true, padding: EdgeInsets.only(top: Space.sm, bottom: Space.sm)),
+              Text('What should Slash do?', style: context.text.headlineMedium),
+              const SizedBox(height: 6),
+              Text(_mode.blurb, style: TextStyle(color: p.textMuted, height: 1.45)),
+              const SizedBox(height: Space.lg),
+              Composer(
+                header: ModePicker(value: _mode, onChanged: (m) => setState(() => _mode = m)),
+                hint: switch (_mode) {
+                  AgentMode.build => 'Describe a change or a bug…',
+                  AgentMode.ask => 'Ask about code, CI, history…',
+                  AgentMode.ops => 'Describe a server symptom…',
+                },
+                onSubmit: _start,
+                onCommand: (text) => runInput(context, ref, text),
               ),
-              SectionHeader('Sessions', trailing: Text('${sessions.length}', style: TextStyle(color: p.textFaint))),
+              const SizedBox(height: Space.md),
+              for (final s in _suggestions())
+                _Suggestion(
+                  text: s,
+                  onTap: s.startsWith('Pick') || s.startsWith('Add a server') ? null : () => _start(s),
+                ),
+              SectionHeader('sessions', padding: const EdgeInsets.fromLTRB(2, Space.xl, 2, Space.sm), trailing: Text('${sessions.length}', style: SlashTheme.mono(size: 11.5, color: p.textFaint))),
               if (sessions.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: Space.xl),
@@ -145,11 +130,22 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
                   ),
                 )
               else
-                for (final (i, s) in sessions.indexed)
-                  SessionTile(session: s, onTap: () => context.go(Routes.agentSession(s.id)))
-                      .animate()
-                      .fadeIn(duration: 220.ms, delay: (20 * i.clamp(0, 10)).ms)
-                      .slideY(begin: 0.04, end: 0),
+                DecoratedBox(
+                  decoration: BoxDecoration(border: Border.all(color: p.border), borderRadius: const BorderRadius.all(Radii.lg)),
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.all(Radii.lg),
+                    child: Column(
+                      children: [
+                        for (final (i, s) in sessions.indexed) ...[
+                          if (i > 0) Divider(height: 1, color: p.border),
+                          SessionTile(session: s, onTap: () => context.go(Routes.agentSession(s.id)))
+                              .animate()
+                              .fadeIn(duration: 220.ms, delay: (20 * i.clamp(0, 10)).ms),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -343,37 +339,44 @@ class _AgentChatPageState extends ConsumerState<AgentChatPage> {
     };
 
     Widget header() => Padding(
-      padding: const EdgeInsets.only(top: Space.md, bottom: Space.xs),
+      padding: const EdgeInsets.only(top: Space.lg, bottom: Space.xs),
       child: Row(
         children: [
-          Container(
-            width: 22,
-            height: 22,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: p.accentSoft, borderRadius: const BorderRadius.all(Radii.sm)),
-            child: Text('/', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800)),
-          ),
+          const SlashMark(size: 20),
           const SizedBox(width: Space.sm),
-          Text('Slash', style: TextStyle(fontWeight: FontWeight.w600, color: p.textMuted)),
+          Text('SLASH', style: SlashTheme.label(p, color: p.textMuted)),
         ],
       ),
     );
 
+    // Consecutive tool calls render as one ruled group.
+    final pending = <Widget>[];
+    void flush() {
+      if (pending.isEmpty) return;
+      out.add(ToolGroup(children: List.of(pending)));
+      pending.clear();
+    }
+
+    void add(Widget w) {
+      flush();
+      out.add(w);
+    }
+
     for (final m in session.history) {
       if (m.role == Role.user) {
         if (m.text.isEmpty) continue; // tool results only
-        out.add(_UserBubble(text: m.text));
+        add(_UserBubble(text: m.text));
         lastWasAssistant = false;
         continue;
       }
-      if (!lastWasAssistant) out.add(header());
+      if (!lastWasAssistant) add(header());
       lastWasAssistant = true;
       for (final b in m.blocks) {
         switch (b) {
           case OpaqueBlock(:final raw) when raw['type'] == 'thinking' && '${raw['thinking'] ?? ''}'.trim().isNotEmpty:
-            out.add(ThinkingIndicator(text: '${raw['thinking']}', active: false));
+            add(ThinkingIndicator(text: '${raw['thinking']}', active: false));
           case TextBlock(:final text) when text.trim().isNotEmpty:
-            out.add(Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: MarkdownView(text)));
+            add(Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: MarkdownView(text)));
           case ToolUseBlock(:final id, :final name):
             final result = results[id];
             final activity = run.tools[id] ??
@@ -385,7 +388,7 @@ class _AgentChatPageState extends ConsumerState<AgentChatPage> {
                   output: result?.content ?? '',
                   isError: result?.isError ?? false,
                 );
-            out.add(ToolCallTile(activity: activity));
+            pending.add(ToolCallTile(activity: activity));
           default:
             break;
         }
@@ -393,17 +396,18 @@ class _AgentChatPageState extends ConsumerState<AgentChatPage> {
     }
 
     if (run.running) {
-      if (!lastWasAssistant) out.add(header());
+      if (!lastWasAssistant) add(header());
       // Tools from the in-flight turn that aren't in history yet.
       final known = {for (final m in session.history) ...m.toolUses.map((t) => t.id)};
       final live = run.tools.values.where((t) => !known.contains(t.id));
-      if (run.text.isEmpty && live.isEmpty) out.add(ThinkingIndicator(text: run.thinking));
-      if (run.thinking.isNotEmpty && run.text.isNotEmpty) out.add(ThinkingIndicator(text: run.thinking, active: false));
-      if (run.text.isNotEmpty) out.add(Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: MarkdownView(run.text)));
+      if (run.text.isEmpty && live.isEmpty) add(ThinkingIndicator(text: run.thinking));
+      if (run.thinking.isNotEmpty && run.text.isNotEmpty) add(ThinkingIndicator(text: run.thinking, active: false));
+      if (run.text.isNotEmpty) add(Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: MarkdownView(run.text)));
       for (final t in live) {
-        out.add(ToolCallTile(activity: t));
+        pending.add(ToolCallTile(activity: t));
       }
     }
+    flush();
     return out;
   }
 }
@@ -419,7 +423,7 @@ class _UserBubble extends StatelessWidget {
     return Align(
       alignment: Alignment.centerRight,
       child: Padding(
-        padding: const EdgeInsets.only(top: Space.md, left: Space.xxl),
+        padding: const EdgeInsets.only(top: Space.lg, left: 56),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
@@ -449,34 +453,82 @@ class _EmptyChat extends StatelessWidget {
   }
 }
 
-class _StagedBanner extends StatelessWidget {
+class _StagedBanner extends ConsumerWidget {
   const _StagedBanner({required this.count, required this.running});
 
   final int count;
   final bool running;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    ref.watch(changesProvider);
+    final cs = ref.read(changesetProvider);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, Space.md, 0),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 860),
+        child: Material(
+          color: p.surface,
+          shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radii.md), side: BorderSide(color: p.border)),
+          child: InkWell(
+            borderRadius: const BorderRadius.all(Radii.md),
+            onTap: () => context.push(Routes.changes),
+            child: SizedBox(
+              height: kTouch,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    Text('▤ $count', style: SlashTheme.mono(size: 12, color: p.accent, height: 1.2)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: 'file${count == 1 ? '' : 's'} staged${running ? ' · working' : ''} · '),
+                          TextSpan(text: '+${cs.additions} ', style: SlashTheme.mono(size: 12, color: p.success)),
+                          TextSpan(text: '−${cs.deletions}', style: SlashTheme.mono(size: 12, color: p.danger)),
+                        ]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text('ship →', style: SlashTheme.mono(size: 12, color: p.accent, height: 1.2)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Suggestion extends StatelessWidget {
+  const _Suggestion({required this.text, this.onTap});
+
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 860),
-      margin: const EdgeInsets.symmetric(horizontal: Space.md),
-      padding: const EdgeInsets.fromLTRB(Space.md, Space.xs, Space.xs, Space.xs),
-      decoration: BoxDecoration(
-        color: p.accentSoft,
-        borderRadius: const BorderRadius.all(Radii.md),
-        border: Border.all(color: p.accent.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.layers_rounded, size: 18, color: p.accent),
-          const SizedBox(width: Space.sm),
-          Expanded(child: Text('$count file${count == 1 ? '' : 's'} staged${running ? ' · still working' : ''}')),
-          TextButton(
-            onPressed: () => context.push(Routes.changes),
-            child: const Text('Review & ship'),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radii.sm),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kTouch),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+          child: Row(
+            children: [
+              Text('↳', style: SlashTheme.mono(size: 13, color: onTap == null ? p.textFaint : p.accent, height: 1.2)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: TextStyle(color: onTap == null ? p.textFaint : p.textMuted))),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

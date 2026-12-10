@@ -18,11 +18,11 @@ IconData modeIcon(AgentMode mode) => switch (mode) {
 
 Tone modeTone(AgentMode mode) => switch (mode) {
   AgentMode.build => Tone.accent,
-  AgentMode.ask => Tone.info,
-  AgentMode.ops => Tone.warning,
+  AgentMode.ask => Tone.neutral,
+  AgentMode.ops => Tone.info,
 };
 
-/// Segmented Build / Ask / Ops picker.
+/// BUILD / ASK / OPS tab strip with an accent underline.
 class ModePicker extends StatelessWidget {
   const ModePicker({super.key, required this.value, required this.onChanged, this.enabled = true});
 
@@ -32,25 +32,30 @@ class ModePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<AgentMode>(
-      showSelectedIcon: false,
-      style: SegmentedButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        selectedBackgroundColor: context.palette.accentSoft,
-        selectedForegroundColor: context.palette.text,
-        side: BorderSide(color: context.palette.border),
-      ),
-      segments: [
+    final p = context.palette;
+    return Row(
+      children: [
         for (final m in AgentMode.values)
-          ButtonSegment(
-            value: m,
-            icon: Icon(modeIcon(m), size: 16),
-            label: Text(m.label),
-            tooltip: m.blurb,
+          Tooltip(
+            message: m.blurb,
+            child: InkWell(
+              onTap: enabled ? () => onChanged(m) : null,
+              child: AnimatedContainer(
+                duration: Motion.fast,
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: m == value ? p.accent : Colors.transparent, width: 2)),
+                ),
+                child: Text(
+                  m.label.toUpperCase(),
+                  style: SlashTheme.label(p, size: 11, color: m == value ? p.text : p.textFaint),
+                ),
+              ),
+            ),
           ),
       ],
-      selected: {value},
-      onSelectionChanged: enabled ? (s) => onChanged(s.first) : null,
     );
   }
 }
@@ -66,7 +71,11 @@ class Composer extends StatefulWidget {
     this.running = false,
     this.hint = 'Ask Slash to build, fix or explain…',
     this.autofocus = false,
+    this.header,
   });
+
+  /// Optional strip above the input, e.g. a [ModePicker].
+  final Widget? header;
 
   final ValueChanged<String> onSubmit;
 
@@ -163,56 +172,98 @@ class _ComposerState extends State<Composer> {
           decoration: BoxDecoration(
             color: p.surface,
             borderRadius: const BorderRadius.all(Radii.lg),
-            border: Border.all(color: _focus.hasFocus ? p.accent.withValues(alpha: 0.6) : p.border),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 24, offset: const Offset(0, 8))],
+            border: Border.all(color: _focus.hasFocus ? p.borderStrong : p.border),
           ),
-          padding: const EdgeInsets.fromLTRB(Space.md, Space.xs, Space.xs, Space.xs),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focus,
-                  autofocus: widget.autofocus,
-                  minLines: 1,
-                  maxLines: 8,
-                  textInputAction: TextInputAction.newline,
-                  keyboardType: TextInputType.multiline,
-                  decoration: InputDecoration(
-                    hintText: widget.hint,
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
+              if (widget.header != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: widget.header),
                 ),
-              ),
-              const SizedBox(width: Space.xs),
               Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: widget.running
-                    ? IconButton.filledTonal(
-                        tooltip: 'Stop',
-                        onPressed: widget.onStop,
-                        icon: const Icon(Icons.stop_rounded),
-                      )
-                    : IconButton.filled(
-                        tooltip: 'Send (↵)',
-                        onPressed: canSend ? _submit : null,
-                        style: IconButton.styleFrom(
-                          backgroundColor: p.accent,
-                          disabledBackgroundColor: p.raised,
-                          foregroundColor: p.onAccent,
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 11),
+                      child: Text('›', style: SlashTheme.mono(size: 18, color: p.accent, height: 1)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focus,
+                        autofocus: widget.autofocus,
+                        minLines: 1,
+                        maxLines: 8,
+                        style: const TextStyle(fontSize: 15.5, height: 1.4),
+                        textInputAction: TextInputAction.newline,
+                        keyboardType: TextInputType.multiline,
+                        decoration: InputDecoration(
+                          hintText: widget.hint,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
                         ),
-                        icon: const Icon(Icons.arrow_upward_rounded),
                       ),
+                    ),
+                    const SizedBox(width: Space.sm),
+                    _SendKey(
+                      running: widget.running,
+                      enabled: canSend,
+                      onSend: _submit,
+                      onStop: widget.onStop,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SendKey extends StatelessWidget {
+  const _SendKey({required this.running, required this.enabled, required this.onSend, this.onStop});
+
+  final bool running;
+  final bool enabled;
+  final VoidCallback onSend;
+  final VoidCallback? onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final bg = running ? p.raised : (enabled ? p.accent : p.raised);
+    return Tooltip(
+      message: running ? 'Stop' : 'Send (↵)',
+      child: Material(
+        color: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radii.md),
+          side: BorderSide(color: running ? p.borderStrong : bg),
+        ),
+        child: InkWell(
+          borderRadius: const BorderRadius.all(Radii.md),
+          onTap: running ? onStop : (enabled ? onSend : null),
+          child: SizedBox.square(
+            dimension: kTouch,
+            child: Center(
+              child: running
+                  ? Container(width: 11, height: 11, decoration: BoxDecoration(color: p.text, borderRadius: const BorderRadius.all(Radius.circular(2))))
+                  : Icon(Icons.arrow_upward_rounded, size: 20, color: enabled ? p.onAccent : p.textFaint),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -230,71 +281,111 @@ class ToolCallTile extends StatefulWidget {
 class _ToolCallTileState extends State<ToolCallTile> {
   bool _open = false;
 
-  IconData get _icon => switch (widget.activity.name) {
-    'read_file' => Icons.description_outlined,
-    'list_files' => Icons.folder_open_rounded,
-    'search_code' => Icons.manage_search_rounded,
-    'write_file' || 'edit_file' => Icons.edit_note_rounded,
-    'delete_file' => Icons.delete_outline_rounded,
-    'view_changes' => Icons.difference_outlined,
-    'run_command' => Icons.terminal_rounded,
-    'server_status' || 'list_servers' => Icons.monitor_heart_outlined,
-    'get_ci_failure_logs' || 'list_ci_runs' => Icons.play_circle_outline_rounded,
-    'post_comment' => Icons.chat_outlined,
-    _ when widget.activity.name.contains('pull') => Icons.merge_type_rounded,
-    _ when widget.activity.name.contains('issue') => Icons.adjust_rounded,
-    _ => Icons.build_circle_outlined,
+  String get _verb => switch (widget.activity.name) {
+    'read_file' => 'read',
+    'list_files' => 'list',
+    'search_code' => 'search',
+    'write_file' => 'write',
+    'edit_file' => 'edit',
+    'delete_file' => 'delete',
+    'view_changes' => 'diff',
+    'run_command' => 'run',
+    'server_status' => 'status',
+    'list_servers' => 'fleet',
+    'post_comment' => 'comment',
+    'get_ci_failure_logs' => 'logs',
+    'list_ci_runs' => 'ci',
+    final n => n.split('_').first,
   };
+
+  String get _target {
+    final label = widget.activity.label;
+    if (label.contains(' · ')) return label.split(' · ').skip(1).join(' · ');
+    final space = label.indexOf(' ');
+    return space < 0 ? label : label.substring(space + 1);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final a = widget.activity;
-    final color = !a.done
-        ? p.accent
+    final staging = a.risk != ToolRisk.read;
+    final verbColor = staging ? p.accent : p.textFaint;
+    final result = !a.done
+        ? null
         : a.isError
-        ? p.danger
-        : a.risk == ToolRisk.stage
-        ? p.success
-        : p.textMuted;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            borderRadius: const BorderRadius.all(Radii.sm),
-            onTap: a.done ? () => setState(() => _open = !_open) : null,
+        ? '✗ failed'
+        : a.elapsed != null && a.elapsed! > Duration.zero
+        ? '✓ ${(a.elapsed!.inMilliseconds / 1000).toStringAsFixed(1)}s'
+        : '✓';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: a.done && (a.output?.isNotEmpty ?? false) ? () => setState(() => _open = !_open) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 38),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  if (!a.done)
-                    SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 1.8, color: p.accent))
-                  else
-                    Icon(a.isError ? Icons.error_outline_rounded : _icon, size: 15, color: color),
-                  const SizedBox(width: Space.sm),
+                  SizedBox(width: 52, child: Text(_verb, style: SlashTheme.mono(size: 12, color: verbColor, height: 1.3))),
                   Expanded(
                     child: Text(
-                      a.label,
+                      _target,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SlashTheme.mono(size: 12, color: a.done ? p.textMuted : p.text),
+                      style: SlashTheme.mono(size: 12, color: p.text, height: 1.3),
                     ),
                   ),
-                  if (a.elapsed != null && a.elapsed! > Duration.zero)
-                    Text('${(a.elapsed!.inMilliseconds / 1000).toStringAsFixed(1)}s', style: TextStyle(fontSize: 11, color: p.textFaint)),
-                  if (a.done) Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 16, color: p.textFaint),
+                  const SizedBox(width: Space.sm),
+                  if (result == null)
+                    SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: p.accent))
+                  else
+                    Text(result, style: SlashTheme.mono(size: 11.5, color: a.isError ? p.danger : p.textFaint, height: 1.3)),
                 ],
               ),
             ),
           ),
-          if (_open && a.output != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 22, bottom: 6),
-              child: CodeBlock(code: a.output!, label: a.name, maxHeight: 280),
-            ),
-        ],
+        ),
+        if (_open && a.output != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.sm),
+            child: CodeBlock(code: a.output!, label: a.name, maxHeight: 280),
+          ),
+      ],
+    );
+  }
+}
+
+/// Hairline-ruled group of consecutive tool calls.
+class ToolGroup extends StatelessWidget {
+  const ToolGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: p.border),
+          borderRadius: const BorderRadius.all(Radii.md),
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.all(Radii.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, c) in children.indexed) ...[
+                if (i > 0) Divider(height: 1, color: p.border.withValues(alpha: 0.6)),
+                c,
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -312,37 +403,44 @@ class ApprovalCard extends StatelessWidget {
     final p = context.palette;
     final input = approval.call.input;
     final detail = input['command'] ?? input['body'];
-    return Panel(
-      borderColor: p.warning.withValues(alpha: 0.6),
-      color: p.warning.withValues(alpha: 0.06),
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(p.accent.withValues(alpha: 0.06), p.surface),
+        border: Border.all(color: p.accent),
+        borderRadius: const BorderRadius.all(Radii.lg),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.shield_outlined, color: p.warning, size: 18),
+              const Pill('live', tone: Tone.accent, solid: true),
               const SizedBox(width: Space.sm),
-              Expanded(child: Text('Approve this action?', style: context.text.titleSmall)),
-              const Pill('needs you', tone: Tone.warning),
+              Expanded(child: Text(approval.label, style: const TextStyle(fontWeight: FontWeight.w600))),
             ],
           ),
-          const SizedBox(height: Space.sm),
-          Text(approval.label, style: TextStyle(color: p.textMuted)),
           if (detail != null) ...[
-            const SizedBox(height: Space.sm),
-            CodeBlock(code: '$detail', label: approval.call.name, wrap: true),
-          ],
-          const SizedBox(height: Space.md),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              OutlinedButton(onPressed: () => onAnswer(false), child: const Text('Deny')),
-              const SizedBox(width: Space.sm),
-              FilledButton.icon(
-                onPressed: () => onAnswer(true),
-                icon: const Icon(Icons.check_rounded, size: 18),
-                label: const Text('Allow'),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                color: p.canvas,
+                border: Border.all(color: p.border),
+                borderRadius: const BorderRadius.all(Radii.sm),
               ),
+              child: SelectableText(
+                approval.call.name == 'run_command' ? '\$ $detail' : '$detail',
+                style: SlashTheme.mono(size: 12, color: p.text),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: FilledButton(onPressed: () => onAnswer(true), child: const Text('Allow once'))),
+              const SizedBox(width: Space.sm),
+              Expanded(child: OutlinedButton(onPressed: () => onAnswer(false), child: const Text('Deny'))),
             ],
           ),
         ],
@@ -382,7 +480,7 @@ class _ThinkingIndicatorState extends State<ThinkingIndicator> {
               children: [
                 StatusDot(tone: Tone.accent, pulse: widget.active),
                 const SizedBox(width: 6),
-                Text(widget.active ? 'Thinking…' : 'Thought', style: TextStyle(color: p.textMuted, fontStyle: FontStyle.italic)),
+                Text(widget.active ? 'thinking…' : 'thought', style: SlashTheme.mono(size: 11.5, color: p.textFaint, height: 1.2)),
                 if (hasText) Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 16, color: p.textFaint),
               ],
             ),
@@ -398,57 +496,57 @@ class _ThinkingIndicatorState extends State<ThinkingIndicator> {
   }
 }
 
-/// Session row for the hub.
+/// Session row: mode tag, title, preview, age.
 class SessionTile extends ConsumerWidget {
-  const SessionTile({super.key, required this.session, required this.onTap, this.selected = false});
+  const SessionTile({super.key, required this.session, required this.onTap, this.selected = false, this.compact = false});
 
   final AgentSession session;
   final VoidCallback onTap;
   final bool selected;
 
+  /// One line, no preview (dashboard lists).
+  final bool compact;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final running = ref.watch(agentProvider(session.id).select((r) => r.running));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.sm),
-      child: Panel(
+    final tone = modeTone(session.mode);
+    final preview = session.preview.replaceAll(RegExp(r'[#*`>\n]+'), ' ').trim();
+    return Material(
+      color: selected ? p.raised : Colors.transparent,
+      child: InkWell(
         onTap: onTap,
-        color: selected ? p.accentSoft : null,
-        padding: const EdgeInsets.all(Space.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(modeIcon(session.mode), size: 18, color: modeTone(session.mode).color(p)),
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(session.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  if (session.preview.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      session.preview.replaceAll(RegExp(r'[#*`>\n]+'), ' ').trim(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.textMuted, fontSize: 13),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      if (running) ...[const StatusDot(tone: Tone.accent, pulse: true), const SizedBox(width: 4)],
-                      Text(
-                        [if (session.repo != null) session.repo!, _ago(session.updatedAt)].join(' · '),
-                        style: TextStyle(color: p.textFaint, fontSize: 12),
-                      ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: Space.lg, vertical: compact ? 12 : 14),
+          child: Row(
+            crossAxisAlignment: compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 52, child: Align(alignment: Alignment.centerLeft, child: Pill(session.mode.label, tone: tone))),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(session.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
+                    if (!compact && preview.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4)),
                     ],
-                  ),
-                ],
+                    if (!compact && session.repo != null) ...[
+                      const SizedBox(height: 4),
+                      Text(session.repo!, style: SlashTheme.mono(size: 11, color: p.textFaint, height: 1.2)),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: Space.sm),
+              if (running)
+                const StatusDot(tone: Tone.accent, pulse: true)
+              else
+                Text(_ago(session.updatedAt), style: SlashTheme.mono(size: 11.5, color: p.textFaint, height: 1.2)),
+            ],
+          ),
         ),
       ),
     );
@@ -456,9 +554,9 @@ class SessionTile extends ConsumerWidget {
 
   static String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inHours < 1) return '${d.inMinutes}m ago';
-    if (d.inDays < 1) return '${d.inHours}h ago';
-    return '${d.inDays}d ago';
+    if (d.inMinutes < 1) return 'now';
+    if (d.inHours < 1) return '${d.inMinutes}m';
+    if (d.inDays < 1) return '${d.inHours}h';
+    return '${d.inDays}d';
   }
 }
