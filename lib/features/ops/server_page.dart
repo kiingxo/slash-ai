@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../agent/server_agent_panel.dart';
+import 'disk_sheet.dart';
 import 'scheduled_sheet.dart';
 import 'security_sheet.dart';
 import 'tunnels.dart';
@@ -395,9 +396,9 @@ class _QuickActions extends StatelessWidget {
         const SizedBox(height: Space.sm),
         Row(
           children: [
-            action(Icons.receipt_long_outlined, 'Audit log', () => context.push(Routes.audit(server: server.id))),
+            action(Icons.pie_chart_outline_rounded, 'Disk', () => showDiskSheet(context, server)),
             const SizedBox(width: Space.sm),
-            const Spacer(),
+            action(Icons.receipt_long_outlined, 'Audit log', () => context.push(Routes.audit(server: server.id))),
           ],
         ),
       ],
