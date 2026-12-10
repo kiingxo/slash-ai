@@ -155,4 +155,16 @@ void main() {
     );
     expect(r.summary, 'api-1 → 1.1.1.1 · avg 1.2ms, max 1.6ms, 0% loss');
   });
+
+  test('trace counts silent hops and whether the target answered', () {
+    const mtr = '''Start: 2026-12-10T22:34:44+0000
+HOST: capture-1                 Loss%   Snt   Last   Avg  Best  Wrst StDev
+  1.|-- ???                       100.0     5    0.0   0.0   0.0   0.0   0.0
+  2.|-- ???                       100.0     5    0.0   0.0   0.0   0.0   0.0
+  3.|-- one.one.one.one (1.1.1.1)  0.0%     5    4.8   4.9   4.8   5.0   0.1''';
+    final r = parseRemoteProbe('trace', 'capture-1', '1.1.1.1', mtr);
+    expect(r.summary, 'capture-1 → 1.1.1.1 · 3 hops, 2 silent · destination answered');
+    final dead = parseRemoteProbe('trace', 'capture-1', '10.9.9.9', mtr.replaceAll(RegExp(r'one\.one.*'), '???'));
+    expect(dead.summary, endsWith('destination did not answer'));
+  });
 }

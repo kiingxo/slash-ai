@@ -15,7 +15,7 @@ String remoteProbeScript(String probe, String target) {
           'elif command -v traceroute >/dev/null; then traceroute -n -w 2 -q 1 $q 2>&1; '
           'elif command -v tracepath >/dev/null; then tracepath -n $q 2>&1; else echo "install mtr or traceroute"; fi',
     'dns' =>
-      'if command -v dig >/dev/null; then for t in A AAAA CNAME MX; do dig +short +time=3 $q \$t | sed "s/^/\$t /"; done; '
+      'if command -v dig >/dev/null; then for t in A AAAA CNAME MX NS TXT CAA; do dig +short +time=3 $q \$t | sed "s/^/\$t /"; done; '
           'echo "resolver \$(awk \'/^nameserver/{print \$2; exit}\' /etc/resolv.conf)"; else getent ahosts $q; fi',
     'http' =>
       'curl -sS -o /dev/null -L --max-time 20 -w "status %{http_code}\\ndns %{time_namelookup}\\nconnect %{time_connect}\\ntls %{time_appconnect}\\nfirst_byte %{time_starttransfer}\\ntotal %{time_total}\\nremote %{remote_ip}:%{remote_port}\\nhttp %{http_version}\\nredirects %{num_redirects}\\n" '
@@ -82,11 +82,27 @@ KitResult parseRemoteProbe(String probe, String server, String target, String ou
       return KitResult([
         for (final l in lines) KitLine(l, tone: KitTone.dim),
       ], summary: '$target is ${open ? 'open' : 'closed or filtered'} from $server');
+    case 'trace':
+      bool silent(String l) =>
+          l.contains('???') || RegExp(r'^\s*\d+[.:|]?(\|--)?\s*(\*\s*)+$').hasMatch(l) || l.contains('no reply');
+      final hops = lines.where((l) => RegExp(r'^\s*\d+[.:|]').hasMatch(l)).toList();
+      final quiet = hops.where(silent).length;
+      final reached = hops.isNotEmpty && !silent(hops.last);
+      return KitResult(
+        [
+          for (final l in lines) KitLine(l, tone: silent(l) ? KitTone.dim : KitTone.plain),
+          if (quiet > 0)
+            KitLine(
+              '$quiet of ${hops.length} hops did not answer. Many clouds drop these probes, so silent hops alone '
+              'are not a fault; loss only matters if it continues to the last hop.',
+              tone: KitTone.dim,
+            ),
+        ],
+        summary:
+            '$server → $target · ${hops.length} hops${quiet > 0 ? ', $quiet silent' : ''} · '
+            '${reached ? 'destination answered' : 'destination did not answer'}',
+      );
     default:
-      final hops = probe == 'trace' ? lines.where((l) => RegExp(r'^\s*\d+[.:|]').hasMatch(l)).length : 0;
-      return KitResult([
-        for (final l in lines)
-          KitLine(l, tone: l.contains('???') || l.contains('* * *') ? KitTone.warn : KitTone.plain),
-      ], summary: probe == 'trace' ? '$server → $target · $hops hops' : '$target from $server');
+      return KitResult([for (final l in lines) KitLine(l)], summary: '$target from $server');
   }
 }
