@@ -60,6 +60,7 @@ class _ActionsPageState extends ConsumerState<ActionsPage> {
   Future<void> _runWorkflow(Workspace ws) async {
     final dispatched = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 640),

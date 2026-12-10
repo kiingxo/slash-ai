@@ -290,6 +290,7 @@ Future<MenuAction?> showActionMenu(
   }
   return showModalBottomSheet<MenuAction>(
     context: context,
+    useRootNavigator: true,
     useSafeArea: true,
     builder: (context) => SafeArea(
       child: Column(

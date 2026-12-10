@@ -52,6 +52,7 @@ class ReviewEventPicker extends StatelessWidget {
 Future<void> showReviewSheet(BuildContext context, PullKey key, {ReviewEvent initial = ReviewEvent.comment}) {
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),
@@ -158,6 +159,7 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
 Future<void> mergePull(BuildContext context, WidgetRef ref, PullRequest pr) async {
   final method = await showModalBottomSheet<MergeMethod>(
     context: context,
+    useRootNavigator: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 560),
     builder: (context) => _MergeSheet(pr: pr),

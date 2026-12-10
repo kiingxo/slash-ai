@@ -363,6 +363,7 @@ class _BottomBar extends ConsumerWidget {
   void _showMore(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (sheet) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),

@@ -38,6 +38,19 @@ class SshUnavailable extends StatelessWidget {
 Color percentColor(SlashPalette p, double v, {double warn = 75, double danger = 90}) =>
     v >= danger ? p.danger : (v >= warn ? p.warning : p.accent);
 
+/// Scrollable, padded body for a sheet whose content can grow past the screen.
+class SheetBody extends StatelessWidget {
+  const SheetBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, Space.xl),
+    child: child,
+  );
+}
+
 /// Presents [child] as a bottom sheet on phones and a dialog on wide screens.
 Future<T?> showOpsSheet<T>(
   BuildContext context, {
@@ -73,6 +86,8 @@ Future<T?> showOpsSheet<T>(
   if (context.isCompact) {
     return showModalBottomSheet<T>(
       context: context,
+      // Above the bottom navigation bar, not under it.
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       isDismissible: dismissible,

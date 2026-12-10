@@ -104,7 +104,7 @@ List<ListeningPort> parseListening(String out) {
 Future<void> showTunnelsSheet(BuildContext context, ServerProfile server) => showOpsSheet<void>(
   context,
   title: 'Tunnels · ${server.name}',
-  builder: (_) => _TunnelsSheet(server: server),
+  builder: (_) => SheetBody(child: _TunnelsSheet(server: server)),
 );
 
 final _portsProvider = FutureProvider.autoDispose.family<List<ListeningPort>, String>((ref, serverId) async {

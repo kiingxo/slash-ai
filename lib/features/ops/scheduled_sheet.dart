@@ -22,7 +22,7 @@ final scheduledProvider = FutureProvider.autoDispose.family<List<ScheduledJob>, 
 Future<void> showScheduledSheet(BuildContext context, ServerProfile server) => showOpsSheet<void>(
   context,
   title: 'Scheduled jobs · ${server.name}',
-  builder: (_) => _ScheduledSheet(server: server),
+  builder: (_) => SheetBody(child: _ScheduledSheet(server: server)),
 );
 
 class _ScheduledSheet extends ConsumerWidget {

@@ -18,7 +18,7 @@ final diskReportProvider = FutureProvider.autoDispose.family<DiskReport, String>
 Future<void> showDiskSheet(BuildContext context, ServerProfile server) => showOpsSheet<void>(
   context,
   title: 'Disk · ${server.name}',
-  builder: (_) => _DiskSheet(server: server),
+  builder: (_) => SheetBody(child: _DiskSheet(server: server)),
 );
 
 class _DiskSheet extends ConsumerWidget {

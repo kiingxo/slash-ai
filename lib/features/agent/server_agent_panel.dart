@@ -177,6 +177,7 @@ class _DossierSection extends ConsumerWidget {
     final controller = TextEditingController(text: text);
     final saved = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (context) => Padding(
         padding: EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, MediaQuery.viewInsetsOf(context).bottom + Space.lg),
@@ -298,6 +299,7 @@ class _JournalRow extends ConsumerWidget {
 
   void _show(BuildContext context, WidgetRef ref) => showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     builder: (context) => DraggableScrollableSheet(
       expand: false,

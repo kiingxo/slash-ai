@@ -36,7 +36,7 @@ final securityCheckProvider = FutureProvider.autoDispose.family<List<SecurityFin
 Future<void> showSecuritySheet(BuildContext context, ServerProfile server) => showOpsSheet<void>(
   context,
   title: 'Security · ${server.name}',
-  builder: (_) => _SecuritySheet(server: server),
+  builder: (_) => SheetBody(child: _SecuritySheet(server: server)),
 );
 
 class _SecuritySheet extends ConsumerWidget {

@@ -67,6 +67,7 @@ class WorkspaceChip extends ConsumerWidget {
 
 Future<void> showWorkspacePicker(BuildContext context) => showModalBottomSheet<void>(
   context: context,
+  useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   constraints: const BoxConstraints(maxWidth: 640),

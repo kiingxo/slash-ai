@@ -25,6 +25,7 @@ Future<void> showAskAiSheet(
       : LineRange(sel.start.index, sel.start.offset, sel.end.index, sel.end.offset);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,

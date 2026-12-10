@@ -21,6 +21,7 @@ Future<void> showJobLog(BuildContext context, {required RepoRef repo, required J
   if (context.isCompact) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,

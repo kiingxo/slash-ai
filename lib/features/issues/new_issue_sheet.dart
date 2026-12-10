@@ -14,6 +14,7 @@ import 'issues_state.dart';
 Future<Issue?> showNewIssueSheet(BuildContext context, RepoRef repo) {
   return showModalBottomSheet<Issue>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 680),
