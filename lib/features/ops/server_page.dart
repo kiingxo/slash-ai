@@ -15,6 +15,7 @@ import '../../core/util/format.dart';
 import '../../design/design.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
+import '../../ops/slashd/slashd_state.dart';
 import '../agent/agent_state.dart';
 import '../shell/page_scaffold.dart';
 import 'alerts_page.dart';
@@ -186,11 +187,13 @@ class _Dashboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = !context.isCompact && MediaQuery.sizeOf(context).width >= 900;
+    // With slashd streaming, the Live tab carries the moving numbers; keep the overview to one row.
+    final live = ref.watch(slashdProvider(server.id)).value?.supports('metrics.stream') ?? false;
     final top = <Widget>[
       _Header(server: server, telemetry: telemetry, snapshot: snapshot),
       IncidentBanner(serverId: server.id),
       if (snapshot.alerts.isNotEmpty) _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
-      _Gauges(telemetry: telemetry, snapshot: snapshot),
+      _Gauges(telemetry: telemetry, snapshot: snapshot, compact: live && !wide),
       if (snapshot.alerts.isNotEmpty) _Alerts(alerts: snapshot.alerts),
       _QuickActions(server: server),
     ];
@@ -456,15 +459,56 @@ class _QuickActions extends StatelessWidget {
 }
 
 class _Gauges extends StatelessWidget {
-  const _Gauges({required this.telemetry, required this.snapshot});
+  const _Gauges({required this.telemetry, required this.snapshot, this.compact = false});
 
   final ServerTelemetry telemetry;
   final ServerSnapshot snapshot;
+
+  /// One row of bars, for when the Live tab already shows the moving numbers.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = snapshot;
+    if (compact) {
+      Widget bar(String label, double v) => Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(label, style: SlashTheme.mono(size: 11, color: p.textFaint)),
+                const Spacer(),
+                Text('${v.round()}%', style: SlashTheme.mono(size: 12, weight: FontWeight.w600)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: const BorderRadius.all(Radii.sm),
+              child: LinearProgressIndicator(
+                value: (v / 100).clamp(0, 1),
+                minHeight: 4,
+                backgroundColor: p.border,
+                color: percentColor(p, v),
+              ),
+            ),
+          ],
+        ),
+      );
+      return Panel(
+        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 12),
+        child: Row(
+          children: [
+            bar('CPU', s.cpuPercent),
+            const SizedBox(width: Space.md),
+            bar('MEM', s.memPercent),
+            const SizedBox(width: Space.md),
+            bar('DISK', s.diskPercent),
+          ],
+        ),
+      );
+    }
     Widget gauge(String label, double v, List<double> history, String detail) => Expanded(
       child: Column(
         children: [
