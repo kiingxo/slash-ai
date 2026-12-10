@@ -23,6 +23,7 @@ abstract final class Routes {
   static String server(String id) => '/ops/$id';
   static const alerts = '/ops/alerts';
   static const fleetRun = '/ops/run';
+  static const uptime = '/ops/uptime';
   static String audit({String? server}) => server == null ? '/ops/audit' : '/ops/audit?server=${Uri.encodeQueryComponent(server)}';
   static String serverAlerts(String id) => '/ops/alerts?server=${Uri.encodeQueryComponent(id)}';
   static String terminal(String id) => '/ops/$id/terminal';

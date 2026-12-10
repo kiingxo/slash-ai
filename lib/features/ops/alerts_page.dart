@@ -42,6 +42,11 @@ class AlertsPage extends ConsumerWidget {
       showBack: true,
       actions: [
         IconButton(
+          tooltip: 'Uptime history',
+          onPressed: () => context.push(Routes.uptime),
+          icon: const Icon(Icons.monitor_heart_outlined),
+        ),
+        IconButton(
           tooltip: 'Check now',
           onPressed: monitor.checking || !monitor.enabled
               ? null

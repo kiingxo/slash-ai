@@ -22,6 +22,7 @@ import 'alert_models.dart';
 import 'channel_payloads.dart';
 import 'channel_sender.dart';
 import 'http_check.dart';
+import 'uptime.dart';
 import 'watchdog_script.dart';
 
 abstract final class AlertKeys {
@@ -512,6 +513,8 @@ class AlertMonitor extends Notifier<MonitorState> {
     if (offline) {
       samples.removeWhere((x) => x.$2 == null || x.$1.kind == AlertKind.unreachable);
     }
+
+    ref.read(uptimeProvider.notifier).record(samples);
 
     final now = DateTime.now();
     final incidents = ref.read(incidentsProvider.notifier);
