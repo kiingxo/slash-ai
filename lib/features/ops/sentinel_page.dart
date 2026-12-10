@@ -7,6 +7,7 @@ import '../../ai/agent/prompts.dart';
 import '../../app/routes.dart';
 import '../../core/util/format.dart';
 import '../../design/design.dart';
+import '../../ops/alerts/alert_models.dart';
 import '../../ops/alerts/alerts_state.dart';
 import '../../ops/ops_state.dart';
 import '../../ops/slashd/sentinel.dart';
@@ -15,6 +16,13 @@ import '../../ops/slashd/slashd_state.dart';
 import '../agent/agent_state.dart';
 import '../agent/env_picker.dart';
 import '../shell/page_scaffold.dart';
+
+/// Sensible first rules, all of which the sentinel can evaluate on the box.
+const starterRules = [
+  AlertRule(id: '', kind: AlertKind.disk, target: '/', threshold: 85),
+  AlertRule(id: '', kind: AlertKind.cpu, threshold: 90, forMinutes: 5),
+  AlertRule(id: '', kind: AlertKind.memory, threshold: 90, forMinutes: 5),
+];
 
 /// The server watching itself: rules evaluated on the box every 10 s,
 /// alerts sent from the box, and an AI diagnosis attached to each incident.
@@ -176,7 +184,7 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
                         Pill(s.aiOn ? 'AI diagnosis on' : 'AI off', tone: s.aiOn ? Tone.accent : Tone.neutral),
                     ],
                   ),
-                  if (s.lastEvaluation != null)
+                  if (s.configured && s.lastEvaluation != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4, left: 20),
                       child: Text(
@@ -233,6 +241,28 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
               'from this app go to the server. It alerts your channels directly and keeps going when your phone is off.',
               style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4),
             ),
+            if (rules.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final notifier = ref.read(alertRulesProvider.notifier);
+                    for (final r in starterRules) {
+                      await notifier.upsert(r);
+                    }
+                  },
+                  icon: const Icon(Icons.playlist_add_rounded),
+                  label: const Text('Add starter rules: disk, CPU, memory'),
+                ),
+              ),
+            if (channels.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: TextButton(
+                  onPressed: () => context.push(Routes.alerts),
+                  child: const Text('Add a Slack, Teams or other channel so alerts reach you'),
+                ),
+              ),
             for (final skip in sentinelSkipped(rules, widget.serverId))
               Text('· $skip', style: TextStyle(color: p.textFaint, fontSize: 12)),
             const SizedBox(height: 6),
@@ -554,7 +584,8 @@ class _McpSectionState extends ConsumerState<_McpSection> {
         const SectionHeader('connect your coding agent'),
         Text(
           'Run one of these on your laptop. Claude Code, Codex or Gemini CLI then get this server as tools over SSH: '
-          'overview, metrics, logs, incidents and file reads. Read-only unless you allow more.',
+          'overview, metrics, logs, incidents and file reads. Read-only unless you allow more. '
+          'Your laptop needs key-based SSH to this server, since the agent cannot type a password.',
           style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4),
         ),
         const SizedBox(height: 6),
