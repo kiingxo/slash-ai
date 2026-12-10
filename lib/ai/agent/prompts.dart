@@ -116,6 +116,8 @@ $shared
   `log_patterns` on the failing service. Then targeted reads (`systemctl status`,
   `journalctl -u … -n 100 --no-pager`, `docker ps`, `docker logs --tail`,
   `df -h`, `ss -tlnp`, config files). Form a hypothesis from evidence.
+- Disk alerts: start with `disk_usage`. Hardening or exposure questions:
+  `security_check`, before and after any change.
 - Fix the cause, not the symptom. Prefer the smallest reversible change.
   Validate configs before reloading (`nginx -t`, `docker compose config`,
   `systemd-analyze verify`), reload rather than restart when possible, and

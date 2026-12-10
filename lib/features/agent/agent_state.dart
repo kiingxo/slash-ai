@@ -355,6 +355,7 @@ class AgentController extends Notifier<AgentRun> {
       tools.addAll(opsTools(servers: servers, pool: ref.read(sshPoolProvider)).where((t) => t.name != 'run_command'));
       tools.addAll(slashdTools(servers: servers, connect: (id) => ref.read(slashdProvider(id).future)));
       tools.add(securityTool(servers: servers, pool: ref.read(sshPoolProvider)));
+      tools.add(diskTool(servers: servers, pool: ref.read(sshPoolProvider)));
     }
     final seen = <String>{};
     return [for (final t in tools) if (seen.add(t.name)) t];
