@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/agent/delegate_state.dart';
+import '../ops/agents/cli_agents.dart';
 import '../ai/agent/prompts.dart';
 import '../ai/ai_settings.dart';
 import '../app/routes.dart';
@@ -32,6 +34,36 @@ void _agent(CommandContext c, AgentMode mode, String prompt, {String? title, Str
 /// Every built-in command.
 final List<SlashCommand> builtInCommands = [
   // ── Agent ──────────────────────────────────────────────────────────────
+  for (final agent in CliAgent.values)
+    SlashCommand(
+      name: agent.binary,
+      title: 'Delegate to ${agent.label} on a server',
+      hint: 'server task',
+      description: 'Runs ${agent.label} headless on your server and streams its work to the phone.',
+      icon: Icons.smart_toy_outlined,
+      group: 'Agent',
+      run: (c) async {
+        final servers = c.ref.read(serversProvider);
+        final parts = c.args.trim().isEmpty ? const <String>[] : c.args.trim().split(RegExp(r'\s+'));
+        final server = parts.isEmpty
+            ? null
+            : servers.where((s) => s.name.toLowerCase() == parts.first.toLowerCase() || s.host.toLowerCase() == parts.first.toLowerCase()).firstOrNull;
+        if (server != null && parts.length > 1) {
+          final avail = await c.ref.read(cliAvailabilityProvider(server.id).future);
+          if (avail.installed.contains(agent)) {
+            final id = await c.ref.read(delegateRunsProvider.notifier).start(
+              serverId: server.id,
+              agent: agent,
+              autonomy: CliAutonomy.readOnly,
+              prompt: parts.skip(1).join(' '),
+            );
+            if (c.context.mounted) c.context.go(Routes.delegateRun(id));
+            return;
+          }
+        }
+        if (c.context.mounted) c.context.go(Routes.delegate(server: server?.id, agent: agent.name));
+      },
+    ),
   SlashCommand(
     name: 'on',
     aliases: ['ssh', 'op'],

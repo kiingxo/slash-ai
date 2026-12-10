@@ -223,6 +223,15 @@ class ExecChannel {
 
   void write(List<int> data) => _session.write(Uint8List.fromList(data));
 
+  /// Closes the process's stdin (EOF) while keeping its output open.
+  Future<void> writeEof() async {
+    try {
+      await _session.stdin.close();
+    } on Object {
+      // Already closed.
+    }
+  }
+
   void close() => _session.close();
 }
 

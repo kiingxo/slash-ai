@@ -128,7 +128,17 @@ class _AgentHubPageState extends ConsumerState<AgentHubPage> {
                 onSubmit: _start,
                 onCommand: (text) => runInput(context, ref, text),
               ),
-              const SizedBox(height: Space.md),
+              const SizedBox(height: Space.sm),
+              if (ref.watch(serversProvider).isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => context.go(Routes.delegate(server: _serverOf(_target ?? _defaultTarget() ?? ''))),
+                    icon: const Icon(Icons.smart_toy_outlined, size: 18),
+                    label: const Text('Or hand it to Claude Code, Codex or Gemini on the server →'),
+                  ),
+                ),
+              const SizedBox(height: Space.sm),
               for (final s in _suggestions())
                 _Suggestion(
                   text: s,
@@ -529,6 +539,8 @@ class _StagedBanner extends ConsumerWidget {
     );
   }
 }
+
+String? _serverOf(String target) => target.startsWith('server:') ? target.substring(7) : null;
 
 class _Suggestion extends StatelessWidget {
   const _Suggestion({required this.text, this.onTap});

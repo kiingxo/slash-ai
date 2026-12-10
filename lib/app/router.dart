@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/storage/prefs.dart';
+import '../features/agent/delegate_page.dart';
 import '../features/ops/fleet_run_page.dart';
 import '../features/workspace/workspace_page.dart';
 import '../features/actions/actions_page.dart';
@@ -64,6 +65,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           _branch(Routes.home, (_) => const HomePage()),
           _branch(Routes.agent, (_) => const AgentHubPage(), [
+            GoRoute(
+              path: 'delegate',
+              builder: (_, s) => DelegatePage(serverId: s.uri.queryParameters['server'], agent: s.uri.queryParameters['agent']),
+              routes: [GoRoute(path: ':run', builder: (_, s) => DelegatePage(runId: s.pathParameters['run']))],
+            ),
             GoRoute(path: ':id', builder: (_, s) => AgentChatPage(sessionId: s.pathParameters['id']!)),
           ]),
           _branch(Routes.code, (s) => CodePage(initialPath: s.uri.queryParameters['path'])),

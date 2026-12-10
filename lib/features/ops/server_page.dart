@@ -369,6 +369,8 @@ class _QuickActions extends StatelessWidget {
         action(Icons.terminal_rounded, 'Terminal', () => context.push(Routes.terminal(server.id))),
         const SizedBox(width: Space.sm),
         action(Icons.code_rounded, 'Run command', () => showRunCommandSheet(context, server)),
+        const SizedBox(width: Space.sm),
+        action(Icons.smart_toy_outlined, 'Delegate', () => context.go(Routes.delegate(server: server.id))),
       ],
     );
   }

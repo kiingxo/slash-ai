@@ -6,6 +6,11 @@ abstract final class Routes {
   static const home = '/';
   static const agent = '/agent';
   static String agentSession(String id) => '/agent/$id';
+  static String delegate({String? server, String? agent}) => Uri(
+    path: '/agent/delegate',
+    queryParameters: {'server': ?server, 'agent': ?agent},
+  ).toString();
+  static String delegateRun(String id) => '/agent/delegate/$id';
   static const code = '/code';
   static String codeFile(String path) => '/code?path=${Uri.encodeQueryComponent(path)}';
   static const pulls = '/pulls';
