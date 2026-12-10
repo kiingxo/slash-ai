@@ -15,6 +15,7 @@ import '../../ai/llm.dart';
 import '../../core/storage/prefs.dart';
 import '../../core/util/format.dart';
 import '../../env/env_state.dart';
+import '../../ai/agent/tools/security_tools.dart';
 import '../../env/environment.dart';
 import '../../github/github_state.dart';
 import '../../ops/ops_state.dart';
@@ -353,6 +354,7 @@ class AgentController extends Notifier<AgentRun> {
       // Snapshots and the server list; shell access comes from env tools.
       tools.addAll(opsTools(servers: servers, pool: ref.read(sshPoolProvider)).where((t) => t.name != 'run_command'));
       tools.addAll(slashdTools(servers: servers, connect: (id) => ref.read(slashdProvider(id).future)));
+      tools.add(securityTool(servers: servers, pool: ref.read(sshPoolProvider)));
     }
     final seen = <String>{};
     return [for (final t in tools) if (seen.add(t.name)) t];
