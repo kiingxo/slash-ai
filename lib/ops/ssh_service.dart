@@ -120,6 +120,9 @@ class SshConnection {
     );
   }
 
+  /// Opens a TCP channel to [host]:[port] as seen from the server.
+  Future<SSHSocket> forward(String host, int port) => _client.forwardLocal(host, port);
+
   /// Opens a long-lived exec channel (e.g. an RPC daemon on stdio).
   Future<ExecChannel> channel(String command) async => ExecChannel._(await _client.execute(command));
 

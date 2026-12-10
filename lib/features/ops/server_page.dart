@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../agent/server_agent_panel.dart';
+import 'tunnels.dart';
 import 'native/slashd_panel.dart';
 import '../../ai/agent/prompts.dart';
 import '../../app/routes.dart';
@@ -364,13 +365,23 @@ class _QuickActions extends StatelessWidget {
         label: Text(label, overflow: TextOverflow.ellipsis),
       ),
     );
-    return Row(
+    return Column(
       children: [
-        action(Icons.terminal_rounded, 'Terminal', () => context.push(Routes.terminal(server.id))),
-        const SizedBox(width: Space.sm),
-        action(Icons.code_rounded, 'Run command', () => showRunCommandSheet(context, server)),
-        const SizedBox(width: Space.sm),
-        action(Icons.smart_toy_outlined, 'Delegate', () => context.go(Routes.delegate(server: server.id))),
+        Row(
+          children: [
+            action(Icons.terminal_rounded, 'Terminal', () => context.push(Routes.terminal(server.id))),
+            const SizedBox(width: Space.sm),
+            action(Icons.code_rounded, 'Run command', () => showRunCommandSheet(context, server)),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        Row(
+          children: [
+            action(Icons.smart_toy_outlined, 'Delegate', () => context.go(Routes.delegate(server: server.id))),
+            const SizedBox(width: Space.sm),
+            action(Icons.swap_horiz_rounded, 'Tunnel', () => showTunnelsSheet(context, server)),
+          ],
+        ),
       ],
     );
   }
