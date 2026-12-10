@@ -15,7 +15,6 @@ import '../../core/util/format.dart';
 import '../../design/design.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
-import '../../ops/slashd/slashd_state.dart';
 import '../agent/agent_state.dart';
 import '../shell/page_scaffold.dart';
 import 'alerts_page.dart';
@@ -187,13 +186,12 @@ class _Dashboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = !context.isCompact && MediaQuery.sizeOf(context).width >= 900;
-    // With slashd streaming, the Live tab carries the moving numbers; keep the overview to one row.
-    final live = ref.watch(slashdProvider(server.id)).value?.supports('metrics.stream') ?? false;
     final top = <Widget>[
       _Header(server: server, telemetry: telemetry, snapshot: snapshot),
       IncidentBanner(serverId: server.id),
       if (snapshot.alerts.isNotEmpty) _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
-      _Gauges(telemetry: telemetry, snapshot: snapshot, compact: live && !wide),
+      // One row on phones; the Live tab below carries history and the moving numbers.
+      _Gauges(telemetry: telemetry, snapshot: snapshot, compact: !wide),
       if (snapshot.alerts.isNotEmpty) _Alerts(alerts: snapshot.alerts),
       _QuickActions(server: server),
     ];
@@ -464,7 +462,7 @@ class _Gauges extends StatelessWidget {
   final ServerTelemetry telemetry;
   final ServerSnapshot snapshot;
 
-  /// One row of bars, for when the Live tab already shows the moving numbers.
+  /// One row of bars for phones.
   final bool compact;
 
   @override
@@ -505,6 +503,17 @@ class _Gauges extends StatelessWidget {
             bar('MEM', s.memPercent),
             const SizedBox(width: Space.md),
             bar('DISK', s.diskPercent),
+            const SizedBox(width: Space.md),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('LOAD', style: SlashTheme.mono(size: 11, color: p.textFaint)),
+                Text(
+                  s.load1.toStringAsFixed(2),
+                  style: SlashTheme.mono(size: 12, weight: FontWeight.w600, color: s.load1 > s.cores ? p.warning : p.text),
+                ),
+              ],
+            ),
           ],
         ),
       );
