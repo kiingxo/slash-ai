@@ -369,7 +369,7 @@ class _GitHubConnectState extends ConsumerState<GitHubConnect> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Enter this code on GitHub', style: TextStyle(color: p.textMuted)),
+          Text('Code copied. Paste it on the GitHub page that just opened and tap Authorize. Slash connects on its own.', style: TextStyle(color: p.textMuted, height: 1.4)),
           const SizedBox(height: Space.sm),
           Row(
             children: [
