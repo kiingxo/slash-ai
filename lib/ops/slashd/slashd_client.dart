@@ -150,3 +150,18 @@ class SlashdClient {
     _onClosed();
   }
 }
+
+/// slashd timestamps are integer Unix seconds.
+DateTime? slashdTime(Object? ts) => ts is num ? DateTime.fromMillisecondsSinceEpoch((ts * 1000).round()) : null;
+
+/// "14:02" today, "Mon 14:02" this week, else "3 Dec 14:02" (local time).
+String slashdClock(Object? ts, {DateTime? now}) {
+  final t = slashdTime(ts);
+  if (t == null) return '';
+  final n = now ?? DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hm = '${two(t.hour)}:${two(t.minute)}';
+  if (t.year == n.year && t.month == n.month && t.day == n.day) return hm;
+  if (n.difference(t).inDays < 6) return '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1]} $hm';
+  return '${t.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.month - 1]} $hm';
+}

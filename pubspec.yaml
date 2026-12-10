@@ -42,6 +42,7 @@ flutter:
     - assets/icons/
     - assets/slash.png
     - assets/slash2.png
+    - assets/slashd/
 
   fonts:
     - family: DMSans

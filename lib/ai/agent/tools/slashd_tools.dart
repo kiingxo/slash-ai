@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../ops/models.dart';
+import '../../../ops/slashd/slashd_client.dart';
 import '../../../ops/slashd/slashd_state.dart';
 import '../tool.dart';
 import 'github_tools.dart' show fnTool;
@@ -48,7 +49,7 @@ List<AgentTool> slashdTools({
         if (events.isEmpty) return 'No recorded changes in that window.';
         return [
           for (final e in events.skip((events.length - 150).clamp(0, events.length)))
-            '${e['ts']}  ${'${e['kind']}'.padRight(13)} ${e['title']}${e['detail'] == null || '${e['detail']}'.isEmpty ? '' : ' — ${e['detail']}'}',
+            '${slashdClock(e['ts'])}  ${'${e['kind']}'.padRight(13)} ${e['title']}${e['detail'] == null || '${e['detail']}'.isEmpty ? '' : ' — ${e['detail']}'}',
         ].join('\n');
       },
     ),
@@ -82,7 +83,7 @@ List<AgentTool> slashdTools({
         final templates = (r['templates'] as List? ?? const []).whereType<Map<String, dynamic>>().take(40);
         final b = StringBuffer('${r['total_lines'] ?? '?'} lines\n');
         for (final t in templates) {
-          b.writeln('[${t['level']}] ×${t['count']}  ${t['template']}${t['last_ts'] == null ? '' : '  (last ${t['last_ts']})'}');
+          b.writeln('[${t['level']}] ×${t['count']}  ${t['template']}${t['last_ts'] == null ? '' : '  (last ${slashdClock(t['last_ts'])})'}');
         }
         return b.toString();
       },
@@ -101,11 +102,8 @@ List<AgentTool> slashdTools({
         final out = <String, Object?>{'now': snap};
         final minutes = input.optInt('history_minutes');
         if (minutes != null) {
-          final hist = await h.client.callMap('metrics.history', {'minutes': minutes.clamp(5, 10080)});
-          final points = (hist['points'] as List? ?? const []);
-          // Downsample to ≤ 120 points to keep the context small.
-          final step = (points.length / 120).ceil().clamp(1, 1 << 20);
-          out['history'] = [for (var i = 0; i < points.length; i += step) points[i]];
+          final hist = await h.client.callMap('metrics.history', {'minutes': minutes.clamp(5, 10080), 'max_points': 120});
+          out['history'] = hist['points'];
         }
         return const JsonEncoder.withIndent(' ').convert(out);
       },

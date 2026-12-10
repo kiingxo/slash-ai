@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../design/design.dart';
 import '../../../ops/models.dart';
 import '../../../ops/ops_state.dart';
+import '../../../ops/slashd/slashd_client.dart';
 import '../../../ops/slashd/slashd_state.dart';
 
 String _bytes(num b) {
@@ -324,7 +325,7 @@ class _Net extends StatelessWidget {
 }
 
 final _historyProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>, SlashdHandle>((ref, h) async {
-  final r = await h.client.callMap('metrics.history', {'minutes': 1440});
+  final r = await h.client.callMap('metrics.history', {'minutes': 1440, 'max_points': 288});
   return (r['points'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 });
 
@@ -401,7 +402,7 @@ class _Timeline extends ConsumerWidget {
                               SizedBox(
                                 width: 70,
                                 child: Text(
-                                  '${e['ts'] ?? ''}'.replaceFirst(RegExp(r'^\d{4}-\d\d-\d\dT'), '').split('.').first,
+                                  slashdClock(e['ts']),
                                   style: SlashTheme.mono(size: 11, color: p.textFaint, height: 1.4),
                                 ),
                               ),
@@ -436,6 +437,7 @@ class _Timeline extends ConsumerWidget {
   static Color _kindColor(SlashPalette p, String kind) => switch (kind) {
     'oom' || 'reboot' => p.danger,
     'deploy' || 'config_change' || 'slash' => p.accent,
+    'login' => p.info,
     'package' => p.info,
     'service' || 'container' => p.warning,
     _ => p.textFaint,
