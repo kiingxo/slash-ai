@@ -52,13 +52,19 @@ class _OpsPageState extends ConsumerState<OpsPage> with SingleTickerProviderStat
           ? 'Monitor and operate over SSH'
           : '${servers.length} server${servers.length == 1 ? '' : 's'} · ${runbooks.length} runbook${runbooks.length == 1 ? '' : 's'}',
       actions: [
-        if (servers.length > 1)
-          IconButton(
-            tooltip: 'Fleet run',
-            onPressed: () => context.go(Routes.fleetRun),
-            icon: const Icon(Icons.terminal_rounded),
-          ),
         const AlertsButton(),
+        PopupMenuButton<String>(
+          tooltip: 'Fleet tools',
+          icon: const Icon(Icons.more_horiz_rounded),
+          onSelected: (route) => context.push(route),
+          itemBuilder: (_) => [
+            if (servers.length > 1)
+              const PopupMenuItem(value: Routes.fleetRun, child: ListTile(leading: Icon(Icons.terminal_rounded), title: Text('Run on every server'))),
+            const PopupMenuItem(value: Routes.uptime, child: ListTile(leading: Icon(Icons.monitor_heart_outlined), title: Text('Uptime'))),
+            const PopupMenuItem(value: Routes.handoff, child: ListTile(leading: Icon(Icons.assignment_turned_in_outlined), title: Text('On-call handoff'))),
+            const PopupMenuItem(value: '/ops/audit', child: ListTile(leading: Icon(Icons.receipt_long_outlined), title: Text('Audit log'))),
+          ],
+        ),
         if (!context.isCompact && showFab)
           Padding(
             padding: const EdgeInsets.only(right: Space.sm),
@@ -150,7 +156,7 @@ class _NoServers extends StatelessWidget {
                     feature(Icons.playlist_play_rounded, 'Runbooks for deploys and cleanups'),
                     feature(
                       Icons.auto_awesome_rounded,
-                      'An ops agent that diagnoses issues — every command needs your OK',
+                      'An agent that works inside the server, with autonomy you set per server',
                     ),
                   ],
                 ),
