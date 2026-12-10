@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../agent/server_agent_panel.dart';
+import 'security_sheet.dart';
 import 'tunnels.dart';
 import 'native/slashd_panel.dart';
 import '../../ai/agent/prompts.dart';
@@ -380,6 +381,14 @@ class _QuickActions extends StatelessWidget {
             action(Icons.smart_toy_outlined, 'Delegate', () => context.go(Routes.delegate(server: server.id))),
             const SizedBox(width: Space.sm),
             action(Icons.swap_horiz_rounded, 'Tunnel', () => showTunnelsSheet(context, server)),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        Row(
+          children: [
+            action(Icons.shield_outlined, 'Security', () => showSecuritySheet(context, server)),
+            const SizedBox(width: Space.sm),
+            action(Icons.receipt_long_outlined, 'Audit', () => context.push(Routes.audit(server: server.id))),
           ],
         ),
       ],
