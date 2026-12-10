@@ -71,7 +71,7 @@ class SentinelPage extends ConsumerWidget {
                 children: [
                   _StatusCard(serverId: serverId),
                   _IncidentsSection(serverId: serverId),
-                  _McpSection(serverId: serverId),
+                  SentinelMcpSection(serverId: serverId),
                 ],
               ),
       ),
@@ -237,9 +237,9 @@ class _StatusCardState extends ConsumerState<_StatusCard> {
             ),
             const SizedBox(height: Space.md),
             Text(
-              '${rules.length} rule${rules.length == 1 ? '' : 's'} and ${channels.length} channel${channels.length == 1 ? '' : 's'} '
-              'from this app go to the server. It alerts your channels directly and keeps going when your phone is off.',
-              style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.4),
+              'Push sends ${rules.length} rule${rules.length == 1 ? '' : 's'} and '
+              '${channels.length} channel${channels.length == 1 ? '' : 's'} to the server.',
+              style: SlashTheme.mono(size: 11.5, color: p.textFaint),
             ),
             if (rules.isEmpty)
               Padding(
@@ -565,16 +565,17 @@ class _IncidentCardState extends ConsumerState<_IncidentCard> {
   }
 }
 
-class _McpSection extends ConsumerStatefulWidget {
-  const _McpSection({required this.serverId});
+/// Setup for coding agents that use this server as tools. Folded by default.
+class SentinelMcpSection extends ConsumerStatefulWidget {
+  const SentinelMcpSection({super.key, required this.serverId});
 
   final String serverId;
 
   @override
-  ConsumerState<_McpSection> createState() => _McpSectionState();
+  ConsumerState<SentinelMcpSection> createState() => _SentinelMcpSectionState();
 }
 
-class _McpSectionState extends ConsumerState<_McpSection> {
+class _SentinelMcpSectionState extends ConsumerState<SentinelMcpSection> {
   bool _writes = false;
   bool _exec = false;
   bool _open = false;
