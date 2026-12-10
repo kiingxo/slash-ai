@@ -47,30 +47,21 @@ class KitPage extends ConsumerWidget {
               context.go(Routes.agentSession(id));
             },
           ),
-          const SizedBox(height: 6),
-          Text(
-            'The agent runs these same tools, chains them and compares vantage points.',
-            style: TextStyle(color: p.textFaint, fontSize: 12),
-          ),
           for (final g in KitGroup.values) ...[
-            SectionHeader(g.label, accent: g == KitGroup.recon),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(g.blurb, style: TextStyle(color: p.textFaint, fontSize: 12)),
+            SectionHeader(
+              g.label,
+              accent: g == KitGroup.recon,
+              trailing: Text(_where(g), style: SlashTheme.mono(size: 11, color: p.textFaint)),
             ),
             LayoutBuilder(
               builder: (context, c) {
-                final cols = c.maxWidth > 700 ? 4 : 2;
-                final w = (c.maxWidth - (cols - 1) * 8) / cols;
+                final cols = c.maxWidth > 700 ? 6 : 3;
+                final w = (c.maxWidth - (cols - 1) * 6) / cols;
                 return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    for (final t in kitTools.where((t) => t.group == g))
-                      SizedBox(
-                        width: w,
-                        child: _Tile(tool: t),
-                      ),
+                    for (final t in kitTools.where((t) => t.group == g)) SizedBox(width: w, child: _Tile(tool: t)),
                   ],
                 );
               },
@@ -93,6 +84,13 @@ class KitPage extends ConsumerWidget {
   }
 }
 
+/// Where a group's tools run, in a few words.
+String _where(KitGroup g) => switch (g) {
+  KitGroup.recon => 'phone or server',
+  KitGroup.probe => 'over ssh',
+  KitGroup.decode => 'offline',
+};
+
 class _Tile extends StatelessWidget {
   const _Tile({required this.tool});
 
@@ -104,33 +102,40 @@ class _Tile extends StatelessWidget {
     return Material(
       color: p.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radii.lg),
+        borderRadius: const BorderRadius.all(Radii.md),
         side: BorderSide(color: p.border),
       ),
       child: InkWell(
-        customBorder: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radii.lg)),
+        customBorder: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radii.md)),
         onTap: () => context.push(Routes.kitTool(tool.id)),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: SizedBox(
+          height: 72,
+          child: Stack(
             children: [
-              Row(
-                children: [
-                  Icon(tool.icon, size: 18, color: p.accent),
-                  const Spacer(),
-                  if (tool.server) Text(tool.phone ? '⇄' : 'ssh', style: SlashTheme.mono(size: 10, color: p.textFaint)),
-                ],
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(tool.icon, size: 20, color: p.accent),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        tool.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Text(tool.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text(
-                tool.blurb,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: p.textMuted, fontSize: 12, height: 1.3),
-              ),
+              if (tool.server)
+                Positioned(
+                  top: 6,
+                  right: 8,
+                  child: Text(tool.phone ? '⇄' : 'ssh', style: SlashTheme.mono(size: 9.5, color: p.textFaint)),
+                ),
             ],
           ),
         ),
