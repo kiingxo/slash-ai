@@ -50,6 +50,12 @@ impl Ctx {
     pub fn cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
+    /// A context for calling handlers in-process (MCP, sentinel). Stream
+    /// output is discarded, so only non-streaming handlers should be used.
+    pub fn local(cancel: Arc<AtomicBool>) -> Ctx {
+        let (tx, _rx) = sync_channel::<Vec<u8>>(1);
+        Ctx { id: Value::Null, out: Out { tx }, cancel, streaming: Arc::new(AtomicBool::new(false)) }
+    }
     /// Begin a stream: sends `{"id":n,"result":{"stream":n}}`.
     pub fn start_stream(&self) {
         if !self.streaming.swap(true, Ordering::SeqCst) {
@@ -112,7 +118,25 @@ pub fn method_table() -> Vec<(&'static str, Handler)> {
         ("track.suggest", track::rpc_suggest),
         ("track.scan", track::rpc_scan),
         ("daemon.status", daemon::rpc_status),
+        ("sentinel.status", sentinel::rpc_status),
+        ("sentinel.validate", sentinel::rpc_validate),
+        ("sentinel.test", sentinel::rpc_test),
+        ("incidents.list", incidents::rpc_list),
+        ("incidents.get", incidents::rpc_get),
+        ("incidents.ack", incidents::rpc_ack),
+        ("incidents.watch", incidents::rpc_watch),
+        ("incidents.investigate", incidents::rpc_investigate),
     ]
+}
+
+/// Call a (non-streaming) method in-process.
+pub fn call_local(method: &str, params: Value, cancel: Arc<AtomicBool>) -> RpcResult<Value> {
+    let h = method_table().into_iter().find(|(n, _)| *n == method).map(|(_, h)| h).ok_or_else(|| RpcError::new("unknown_method", method.to_string()))?;
+    let ctx = Ctx::local(cancel);
+    match h(&ctx, &params)? {
+        Reply::Value(v) => Ok(v),
+        Reply::Streamed => Err(RpcError::new("internal", "streaming method called in-process")),
+    }
 }
 
 pub fn capabilities() -> Vec<&'static str> {
@@ -289,7 +313,7 @@ fn key_of(v: &Value) -> String {
     }
 }
 
-fn trim_ascii(b: &[u8]) -> &[u8] {
+pub(crate) fn trim_ascii(b: &[u8]) -> &[u8] {
     let mut s = 0;
     let mut e = b.len();
     while s < e && b[s].is_ascii_whitespace() {
@@ -302,7 +326,7 @@ fn trim_ascii(b: &[u8]) -> &[u8] {
 }
 
 /// read_until('\n') with a size cap; on overflow the rest of the line is discarded.
-fn read_line_capped<R: BufRead>(r: &mut R, buf: &mut Vec<u8>, cap: usize) -> io::Result<usize> {
+pub(crate) fn read_line_capped<R: BufRead>(r: &mut R, buf: &mut Vec<u8>, cap: usize) -> io::Result<usize> {
     let mut total = 0;
     let mut overflow = false;
     loop {

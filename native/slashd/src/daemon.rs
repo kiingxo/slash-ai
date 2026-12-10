@@ -94,6 +94,7 @@ pub fn run() -> i32 {
     let hist_dir = history::dir();
     let st = Store::open_default();
     log!("daemon started pid={}", pid);
+    crate::sentinel::spawn_daemon_thread();
 
     let mut prev = metrics::take_sample(false, false);
     let mut cur_min: Option<Minute> = None;

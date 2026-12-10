@@ -480,10 +480,15 @@ pub fn which(name: &str) -> Option<PathBuf> {
 
 /// Run a command (no shell) with a timeout and an output cap. Never inherits our stdout.
 pub fn run_cmd(prog: &str, args: &[&str], timeout: Duration, cap: usize) -> io::Result<CmdOutput> {
+    run_cmd_input(prog, args, None, timeout, cap)
+}
+
+/// Like `run_cmd`, optionally feeding `input` on stdin (secrets go here, never on argv).
+pub fn run_cmd_input(prog: &str, args: &[&str], input: Option<Vec<u8>>, timeout: Duration, cap: usize) -> io::Result<CmdOutput> {
     let exe = which(prog).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} not found", prog)))?;
     let mut cmd = Command::new(exe);
     cmd.args(args)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env("LC_ALL", "C")
@@ -492,8 +497,17 @@ pub fn run_cmd(prog: &str, args: &[&str], timeout: Duration, cap: usize) -> io::
     use std::os::unix::process::CommandExt;
     cmd.process_group(0);
     let mut child = cmd.spawn()?;
-    let mut out = child.stdout.take().unwrap();
-    let mut err = child.stderr.take().unwrap();
+    if let (Some(mut w), Some(data)) = (child.stdin.take(), input) {
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = w.write_all(&data);
+        });
+    }
+    let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
+        kill_group(child.id() as i32);
+        let _ = child.wait();
+        return Err(io::Error::new(io::ErrorKind::Other, "no pipes"));
+    };
     let t_out = std::thread::spawn(move || read_capped(&mut out, cap));
     let t_err = std::thread::spawn(move || read_capped(&mut err, 64 * 1024));
     let start = Instant::now();
@@ -596,9 +610,97 @@ pub fn write_atomic_simple(path: &Path, data: &[u8]) -> io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// A 0600 file in ~/.slash/tmp (0700), removed on drop. Used to hand secrets
+/// (headers, request bodies) to helper programs without putting them on argv.
+pub struct TempFile {
+    pub path: PathBuf,
+}
+
+impl TempFile {
+    pub fn create(prefix: &str, data: &[u8]) -> io::Result<TempFile> {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = slash_dir().join("tmp");
+        std::fs::create_dir_all(&dir)?;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        for _ in 0..16 {
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = dir.join(format!("{}-{}-{}-{}", prefix, std::process::id(), now_ms() % 1_000_000, n));
+            match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path) {
+                Ok(mut f) => {
+                    let tf = TempFile { path };
+                    f.write_all(data)?;
+                    return Ok(tf);
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::AlreadyExists, "could not create a temp file"))
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// Ensure a file holding secrets is 0600 (repairing it if needed). Returns true if it was repaired.
+pub fn ensure_private(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(md) = std::fs::metadata(path) {
+        if md.permissions().mode() & 0o077 != 0 {
+            return std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).is_ok();
+        }
+    }
+    false
+}
+
+/// ISO-8601 UTC ("2026-12-10T10:00:00Z") for a unix timestamp.
+pub fn iso8601(ts: i64) -> String {
+    let (y, m, d) = civil_from_days(ts.div_euclid(86400));
+    let s = ts.rem_euclid(86400);
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", y, m, d, s / 3600, s % 3600 / 60, s % 60)
+}
+
+/// Cut to `max` chars, ending with "…" when shortened.
+pub fn cut(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let mut o = trunc_chars(s, max.saturating_sub(1));
+        o.push('…');
+        o
+    }
+}
+
+/// Tests that touch ~/.slash state share one temp SLASHD_HOME and run one at a time.
+#[cfg(test)]
+pub fn test_home() -> std::sync::MutexGuard<'static, ()> {
+    static L: OnceLock<Mutex<()>> = OnceLock::new();
+    static H: OnceLock<PathBuf> = OnceLock::new();
+    H.get_or_init(|| {
+        let d = std::env::temp_dir().join(format!("slashd-test-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::env::set_var("SLASHD_HOME", &d);
+        d
+    });
+    L.get_or_init(|| Mutex::new(())).lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_and_cut() {
+        assert_eq!(iso8601(1709209815), "2024-02-29T12:30:15Z");
+        assert_eq!(cut("abcdef", 4), "abc…");
+        assert_eq!(cut("abc", 4), "abc");
+    }
 
     #[test]
     fn base64_roundtrip() {

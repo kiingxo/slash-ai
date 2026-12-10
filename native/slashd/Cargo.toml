@@ -1,6 +1,6 @@
 [package]
 name = "slashd"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Slash server-side helper daemon (JSON-lines RPC over SSH stdio)"
 license = "MIT"
