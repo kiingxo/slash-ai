@@ -17,10 +17,13 @@ import 'run_widgets.dart';
 
 /// One workflow run: header, AI diagnosis, jobs and steps.
 class RunDetailPage extends ConsumerStatefulWidget {
-  const RunDetailPage({super.key, required this.repo, required this.runId});
+  const RunDetailPage({super.key, required this.repo, required this.runId, this.autoDiagnose = false});
 
   final RepoRef repo;
   final int runId;
+
+  /// Kick off AI diagnosis on open (failed runs only).
+  final bool autoDiagnose;
 
   @override
   ConsumerState<RunDetailPage> createState() => _RunDetailPageState();
@@ -123,7 +126,7 @@ class _RunDetailPageState extends ConsumerState<RunDetailPage> {
                         _RunHeader(run: r, jobs: jobs.value, busy: _acting, onAction: _actions(r)),
                         if (r.status == RunStatus.failure) ...[
                           const SizedBox(height: Space.md),
-                          DiagnosisPanel(repo: widget.repo, run: r, jobs: jobs.value),
+                          DiagnosisPanel(repo: widget.repo, run: r, jobs: jobs.value, autoStart: widget.autoDiagnose),
                         ],
                         SectionHeader(
                           'Jobs',

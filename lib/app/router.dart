@@ -79,7 +79,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           _branch(Routes.actions, (_) => const ActionsPage(), [
             GoRoute(
               path: ':owner/:repo/:runId',
-              builder: (_, s) => RunDetailPage(repo: _repo(s), runId: _int(s, 'runId')),
+              builder: (_, s) => RunDetailPage(
+                repo: _repo(s),
+                runId: _int(s, 'runId'),
+                autoDiagnose: s.uri.queryParameters['diagnose'] == '1',
+              ),
             ),
           ]),
           _branch(Routes.ops, (_) => const OpsPage(), [

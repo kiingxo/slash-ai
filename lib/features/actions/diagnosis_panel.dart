@@ -14,13 +14,16 @@ import 'actions_state.dart';
 
 /// "Diagnose with AI" + "Fix with agent" for a failed run.
 class DiagnosisPanel extends ConsumerStatefulWidget {
-  const DiagnosisPanel({super.key, required this.repo, required this.run, required this.jobs});
+  const DiagnosisPanel({super.key, required this.repo, required this.run, required this.jobs, this.autoStart = false});
 
   final RepoRef repo;
   final WorkflowRun run;
 
   /// Jobs of the run, when loaded.
   final List<Job>? jobs;
+
+  /// Start diagnosing as soon as the panel appears, unless already cached.
+  final bool autoStart;
 
   @override
   ConsumerState<DiagnosisPanel> createState() => _DiagnosisPanelState();
@@ -31,6 +34,16 @@ class _DiagnosisPanelState extends ConsumerState<DiagnosisPanel> {
   String? _error;
 
   RunKey get _key => (repo: widget.repo, runId: widget.run.id);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(diagnosisCacheProvider)[_key] == null) _diagnose();
+      });
+    }
+  }
 
   void _needsLlm() {
     showToast(
