@@ -51,9 +51,10 @@ class AiSettingsController extends AsyncNotifier<AiSettings> {
       );
     }
     var activeId = _prefs.string(PrefKeys.activeProvider);
+    // Keyless providers (Ollama) only count once the user picks them.
     if (activeId == null || !configs.containsKey(activeId)) {
       activeId = configs.values
-              .where((c) => c.isReady)
+              .where((c) => c.isReady && c.info.needsKey)
               .map((c) => c.info.id)
               .firstOrNull ??
           Providers.anthropic.id;

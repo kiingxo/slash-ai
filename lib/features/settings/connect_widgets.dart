@@ -136,7 +136,7 @@ class _ProviderEditorState extends ConsumerState<ProviderEditor> {
               ChoiceChip(
                 selected: prov.id == _selected,
                 onSelected: (_) => setState(() => _load(settings, prov.id)),
-                avatar: settings.configs[prov.id]!.isReady
+                avatar: settings.configs[prov.id]!.isReady && (prov.needsKey || prov.id == settings.activeId)
                     ? Icon(Icons.check_circle_rounded, size: 16, color: p.success)
                     : null,
                 label: Text(prov.name),
@@ -219,11 +219,17 @@ class _ProviderEditorState extends ConsumerState<ProviderEditor> {
           const SizedBox(height: Space.md),
           Text('Effort', style: TextStyle(color: p.textMuted, fontSize: 12.5)),
           const SizedBox(height: Space.xs),
-          SegmentedButton<Effort>(
-            showSelectedIcon: false,
-            segments: [for (final e in Effort.values) ButtonSegment(value: e, label: Text(e.name))],
-            selected: {settings.effort},
-            onSelectionChanged: (s) => ref.read(aiSettingsProvider.notifier).setEffort(s.first),
+          Wrap(
+            spacing: Space.xs,
+            runSpacing: Space.xs,
+            children: [
+              for (final e in Effort.values)
+                ChoiceChip(
+                  label: Text(e.name),
+                  selected: settings.effort == e,
+                  onSelected: (_) => ref.read(aiSettingsProvider.notifier).setEffort(e),
+                ),
+            ],
           ),
         ],
         if (_status != null) ...[
