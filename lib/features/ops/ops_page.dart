@@ -8,10 +8,12 @@ import '../../design/design.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../shell/page_scaffold.dart';
+import 'alerts_page.dart';
 import 'ops_widgets.dart';
 import 'runbooks.dart';
 import 'server_form.dart';
 
+export 'alerts_page.dart' show AlertsPage;
 export 'logs_page.dart' show LogsPage;
 export 'server_page.dart' show ServerPage;
 export 'terminal_page.dart' show TerminalPage;
@@ -50,6 +52,7 @@ class _OpsPageState extends ConsumerState<OpsPage> with SingleTickerProviderStat
           ? 'Monitor and operate over SSH'
           : '${servers.length} server${servers.length == 1 ? '' : 's'} · ${runbooks.length} runbook${runbooks.length == 1 ? '' : 's'}',
       actions: [
+        const AlertsButton(),
         if (!context.isCompact && showFab)
           Padding(
             padding: const EdgeInsets.only(right: Space.sm),
