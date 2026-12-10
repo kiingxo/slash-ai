@@ -69,7 +69,7 @@ final List<SlashCommand> builtInCommands = [
     ),
   SlashCommand(
     name: 'on',
-    aliases: ['ssh', 'op'],
+    aliases: ['op'],
     title: 'Work on a server',
     hint: 'server task',
     description: 'The agent goes into the server and does the task. Changes are journaled and undoable.',
@@ -84,6 +84,22 @@ final List<SlashCommand> builtInCommands = [
         return _needs(c, servers.isEmpty ? 'Add a server first.' : 'Usage: /on ${servers.first.name} restart the api and check it is healthy');
       }
       _agent(c, AgentMode.ops, parts.skip(1).join(' '), target: 'server:${server.id}');
+    },
+  ),
+  SlashCommand(
+    name: 'ask-ops',
+    aliases: ['operate', 'investigate'],
+    title: 'Ask the ops agent',
+    hint: 'what to check or fix',
+    description: 'Agent with your servers and the kit: investigates, runs checks, proposes fixes.',
+    icon: Icons.auto_awesome_rounded,
+    group: 'Agent',
+    run: (c) async {
+      if (c.args.isEmpty) {
+        final s = c.ref.read(agentSessionsProvider.notifier).create(mode: AgentMode.ops);
+        return _go(c, Routes.agentSession(s.id));
+      }
+      _agent(c, AgentMode.ops, c.args);
     },
   ),
   SlashCommand(
@@ -241,12 +257,12 @@ final List<SlashCommand> builtInCommands = [
   ),
   SlashCommand(name: 'ci', aliases: ['actions', 'runs'], title: 'CI runs', icon: Icons.play_circle_outline_rounded, group: 'Go to', run: (c) async => _go(c, Routes.actions)),
   SlashCommand(name: 'ops', aliases: ['servers', 'fleet'], title: 'Fleet', icon: Icons.dns_rounded, group: 'Go to', run: (c) async => _go(c, Routes.ops)),
-  SlashCommand(name: 'handoff', aliases: ['oncall', 'shift', 'report'], title: 'On-call handoff report', icon: Icons.assignment_turned_in_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.handoff)),
-  SlashCommand(name: 'uptime', aliases: ['status', 'sla', 'slo'], title: 'Uptime and status history', icon: Icons.monitor_heart_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.uptime)),
+  SlashCommand(name: 'handoff', aliases: ['shift', 'handover'], title: 'On-call handoff report', icon: Icons.assignment_turned_in_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.handoff)),
+  SlashCommand(name: 'uptime', aliases: ['sla', 'slo'], title: 'Uptime and status history', icon: Icons.monitor_heart_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.uptime)),
   SlashCommand(name: 'audit', aliases: ['history', 'log', 'who'], title: 'Audit log of server commands', icon: Icons.receipt_long_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.audit())),
   SlashCommand(name: 'fleet-run', aliases: ['run', 'all', 'everywhere'], title: 'Run a command on every server', icon: Icons.terminal_rounded, group: 'Go to', run: (c) async => c.context.go(Routes.fleetRun)),
   SlashCommand(name: 'alerts', aliases: ['incidents', 'notify', 'webhooks'], title: 'Alerts and incidents', icon: Icons.notifications_active_outlined, group: 'Go to', run: (c) async => c.context.go(Routes.alerts)),
-  SlashCommand(name: 'workspace', aliases: ['checkout', 'sandbox', 'term'], title: 'Workspace on this phone', icon: Icons.phone_iphone_rounded, group: 'Go to', run: (c) async => c.context.push(Routes.workspace)),
+  SlashCommand(name: 'workspace', aliases: ['sandbox', 'local'], title: 'Workspace on this phone', icon: Icons.phone_iphone_rounded, group: 'Go to', run: (c) async => c.context.push(Routes.workspace)),
   SlashCommand(name: 'insights', aliases: ['pulse', 'report'], title: 'Repo insights', icon: Icons.insights_rounded, group: 'Go to', run: (c) async => _go(c, Routes.insights)),
   SlashCommand(name: 'settings', aliases: ['prefs'], title: 'Settings', icon: Icons.tune_rounded, group: 'Go to', run: (c) async => _go(c, Routes.settings)),
 

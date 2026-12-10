@@ -35,7 +35,7 @@ Future<void> showCommandPalette(BuildContext context, {String initial = ''}) {
 }
 
 /// Runs raw palette / composer input: a `/command args`, or free text sent
-/// to a new Build session. Returns false if nothing ran.
+/// to a new ops session. Returns false if nothing ran.
 Future<bool> runInput(BuildContext context, WidgetRef ref, String input) async {
   final parsed = parseCommand(input);
   if (parsed != null) {
@@ -50,7 +50,7 @@ Future<bool> runInput(BuildContext context, WidgetRef ref, String input) async {
     return true;
   }
   if (input.trim().isEmpty) return false;
-  await findCommand('build')!.run(CommandContext(context, ref, input.trim()));
+  await findCommand('ask-ops')!.run(CommandContext(context, ref, input.trim()));
   return true;
 }
 
@@ -144,11 +144,25 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     final items = <_Item>[];
     final q = text.trim();
     if (q.isNotEmpty) {
+      // "dns example.com" without the slash: the command comes first.
+      final first = q.split(RegExp(r'\s+')).first.toLowerCase();
+      final named = findCommand(first);
+      if (named != null) {
+        final rest = q.substring(q.indexOf(RegExp(r'\s|$'), 0)).trim();
+        items.add(_Item(
+          icon: named.icon,
+          title: '${named.trigger} $rest'.trim(),
+          subtitle: named.title,
+          trailing: '↵ run',
+          group: 'Run',
+          run: (c, r) => runInput(c, r, '/$first $rest'.trim()),
+        ));
+      }
       items
         ..add(_Item(
           icon: Icons.auto_awesome_rounded,
           title: q,
-          subtitle: 'Build with the agent',
+          subtitle: 'Ask the ops agent',
           trailing: '↵',
           group: 'Agent',
           run: (c, r) => runInput(c, r, q),
@@ -156,7 +170,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         ..add(_Item(
           icon: Icons.forum_rounded,
           title: q,
-          subtitle: 'Ask (read-only)',
+          subtitle: 'Ask about the code (read-only)',
           group: 'Agent',
           run: (c, r) => runInput(c, r, '/ask $q'),
         ));
