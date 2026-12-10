@@ -1,42 +1,34 @@
-name: slash_flutter
-description: "A new Flutter project."
+name: slash
+description: "Slash — a pocket engineering cockpit: AI agents, GitHub, CI and servers in one place."
 publish_to: "none"
 
-version: 1.0.0+2
+version: 2.0.0+3
 
 environment:
-  sdk: ^3.7.2
+  sdk: ^3.14.0
 
 dependencies:
-  cupertino_icons: ^1.0.8
-  dio: ^5.8.0+1
-  dartssh2: ^2.13.0
-  dropdown_button2: ^2.3.9
   flutter:
     sdk: flutter
-  flutter_code_editor: ^0.3.3
-  flutter_phoenix: ^1.1.1
-  flutter_riverpod: any
-  flutter_secure_storage: ^9.2.4
-  flutter_svg: ^2.2.0
-  google_fonts: ^8.0.2
-  highlight: ^0.7.0
-  hooks_riverpod: ^2.6.1
-  http: ^1.4.0
-  pdf: ^3.11.3
-  printing: ^5.14.2
-  shared_preferences: ^2.5.3
-  toastification: ^3.0.3
-  url_launcher: ^6.3.2
-
-uni_links:
-  git:
-    url: https://github.com/jaweaver/uni_links.git
-    ref: namespace-fix
+  dartssh2: ^4.3.0
+  flutter_animate: ^4.5.2
+  flutter_markdown_plus: ^1.1.0
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  go_router: ^18.2.0
+  google_fonts: ^9.0.0
+  http: ^1.6.0
+  pdf: ^3.13.1
+  printing: ^5.13.1
+  re_editor: ^0.10.0
+  re_highlight: ^0.0.3
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  xterm: ^4.0.0
 
 dev_dependencies:
-  flutter_launcher_icons: ^0.13.1
-  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
 
@@ -44,7 +36,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/fonts/
     - assets/icons/
     - assets/slash.png
     - assets/slash2.png
@@ -69,12 +60,5 @@ flutter_launcher_icons:
   web:
     generate: true
     image_path: "assets/slash.png"
-    background_color: "#000000"
-    theme_color: "#000000"
-  windows:
-    generate: true
-    image_path: "assets/slash.png"
-    icon_size: 48
-  macos:
-    generate: true
-    image_path: "assets/slash.png"
+    background_color: "#09090B"
+    theme_color: "#09090B"
