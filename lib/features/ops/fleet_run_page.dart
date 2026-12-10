@@ -55,6 +55,9 @@ List<List<FleetHit>> groupHits(List<FleetHit> hits) {
 }
 
 const _presets = [
+  ('compare nginx.conf', 'cat /etc/nginx/nginx.conf'),
+  ('compare sshd_config', "grep -Ev '^\\s*(#|\$)' /etc/ssh/sshd_config"),
+  ('listening ports', "ss -ltnH | awk '{print \$4}' | sort -u"),
   ('uptime', 'uptime'),
   ('kernel', 'uname -r'),
   ('disk /', "df -h / | tail -1 | awk '{print \$5}'"),
@@ -100,7 +103,9 @@ class _FleetRunPageState extends ConsumerState<FleetRunPage> {
     if (cls != CommandClass.readOnly) {
       final ok = await confirm(
         context,
-        title: cls == CommandClass.destructive ? 'Destructive command on ${servers.length} servers' : 'Change ${servers.length} servers?',
+        title: cls == CommandClass.destructive
+            ? 'Destructive command on ${servers.length} servers'
+            : 'Change ${servers.length} servers?',
         message: '$command\n\nThis runs on: ${servers.map((s) => s.name).join(', ')}',
         confirmLabel: 'Run everywhere',
         destructive: cls == CommandClass.destructive,
@@ -155,7 +160,10 @@ class _FleetRunPageState extends ConsumerState<FleetRunPage> {
             enableSuggestions: false,
             decoration: InputDecoration(
               hintText: r'$ command to run everywhere',
-              prefixIcon: Padding(padding: const EdgeInsets.all(12), child: Text('>_', style: SlashTheme.mono(size: 13, color: p.accent))),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text('>_', style: SlashTheme.mono(size: 13, color: p.accent)),
+              ),
               suffixIcon: cls == null
                   ? null
                   : Padding(
@@ -220,18 +228,29 @@ class _FleetRunPageState extends ConsumerState<FleetRunPage> {
           const SizedBox(height: Space.md),
           FilledButton(
             onPressed: _running || _selected.isEmpty || _cmd.text.trim().isEmpty ? null : _run,
-            child: Text(_running ? 'Running on ${_hits.length - pending}/${_hits.length}…' : 'Run on ${_selected.length} server${_selected.length == 1 ? '' : 's'}'),
+            child: Text(
+              _running
+                  ? 'Running on ${_hits.length - pending}/${_hits.length}…'
+                  : 'Run on ${_selected.length} server${_selected.length == 1 ? '' : 's'}',
+            ),
           ),
           if (_hits.isNotEmpty) ...[
             SectionHeader(
-              groups.length <= 1 && pending == 0 ? 'all agree' : '${groups.length} distinct result${groups.length == 1 ? '' : 's'}',
+              groups.length <= 1 && pending == 0
+                  ? 'all agree'
+                  : '${groups.length} distinct result${groups.length == 1 ? '' : 's'}',
               accent: true,
               trailing: Text(
                 pending > 0 ? '$pending running' : '${_stopwatch.elapsedMilliseconds} ms',
                 style: SlashTheme.mono(size: 11.5, color: p.textFaint),
               ),
             ),
-            for (final (i, g) in groups.indexed) _Group(hits: g, outlier: groups.length > 1 && i > 0 && g.length == 1),
+            for (final (i, g) in groups.indexed)
+              _Group(
+                hits: g,
+                outlier: groups.length > 1 && i > 0 && g.length == 1,
+                majority: i == 0 || groups.isEmpty ? null : groups.first.first,
+              ),
           ],
         ],
       ),
@@ -239,19 +258,38 @@ class _FleetRunPageState extends ConsumerState<FleetRunPage> {
   }
 }
 
-class _Group extends StatelessWidget {
-  const _Group({required this.hits, required this.outlier});
+class _Group extends StatefulWidget {
+  const _Group({required this.hits, required this.outlier, this.majority});
 
   final List<FleetHit> hits;
   final bool outlier;
 
+  /// The largest group's representative, to diff against.
+  final FleetHit? majority;
+
+  @override
+  State<_Group> createState() => _GroupState();
+}
+
+String _textOf(FleetHit h) {
+  final r = h.result;
+  return h.error ?? [r!.stdout.trimRight(), r.stderr.trimRight()].where((s) => s.isNotEmpty).join('\n');
+}
+
+class _GroupState extends State<_Group> {
+  late bool _diff = widget.majority != null;
+
   @override
   Widget build(BuildContext context) {
+    final hits = widget.hits;
+    final outlier = widget.outlier;
+    final majority = widget.majority;
+    final canDiff = majority != null && majority.error == null && hits.first.error == null;
     final p = context.palette;
     final first = hits.first;
     final r = first.result;
     final failed = first.error != null || (r != null && r.exitCode != 0);
-    final text = first.error ?? [r!.stdout.trimRight(), r.stderr.trimRight()].where((s) => s.isNotEmpty).join('\n');
+    final text = _textOf(first);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -272,18 +310,30 @@ class _Group extends StatelessWidget {
                 Text('×${hits.length}', style: SlashTheme.mono(size: 12, color: p.accent)),
                 if (outlier) const Pill('outlier', tone: Tone.warning),
                 if (failed) Pill(first.error != null ? 'unreachable' : 'exit ${r!.exitCode}', tone: Tone.danger),
-                for (final h in hits) Text(h.server.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                for (final h in hits)
+                  Text(h.server.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                if (canDiff)
+                  InkWell(
+                    onTap: () => setState(() => _diff = !_diff),
+                    child: Text(
+                      _diff ? 'show output' : 'diff vs ${majority.server.name}',
+                      style: SlashTheme.mono(size: 11.5, color: p.accent),
+                    ),
+                  ),
               ],
             ),
           ),
           Divider(height: 1, color: p.border),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: SelectableText(
-              text.isEmpty ? '(no output)' : (text.length > 4000 ? '${text.substring(0, 4000)}\n…' : text),
-              style: SlashTheme.mono(size: 12, color: text.isEmpty ? p.textFaint : p.text, height: 1.45),
+          if (canDiff && _diff)
+            DiffView.compare(before: _textOf(majority), after: text, context: 2)
+          else
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: SelectableText(
+                text.isEmpty ? '(no output)' : (text.length > 4000 ? '${text.substring(0, 4000)}\n…' : text),
+                style: SlashTheme.mono(size: 12, color: text.isEmpty ? p.textFaint : p.text, height: 1.45),
+              ),
             ),
-          ),
         ],
       ),
     );
