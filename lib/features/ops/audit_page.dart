@@ -121,6 +121,8 @@ class _AuditPageState extends ConsumerState<AuditPage> {
                           const SizedBox(height: 4),
                           SelectableText(
                             e.command,
+                            // Without minLines it reserves all six lines.
+                            minLines: 1,
                             maxLines: 6,
                             style: SlashTheme.mono(size: 12, color: p.text, height: 1.4),
                           ),

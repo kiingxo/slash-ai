@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../app/routes.dart';
 import '../../core/util/format.dart';
 import '../../design/design.dart';
 import '../../ops/alerts/alert_models.dart';
@@ -55,10 +57,15 @@ class UptimePage extends ConsumerWidget {
         ),
       ],
       body: rows.isEmpty
-          ? const EmptyState(
+          ? EmptyState(
               icon: Icons.monitor_heart_outlined,
               title: 'Nothing measured yet',
               message: 'Endpoint, TCP, service, container and reachability alerts record every check here, building a 90-day history.',
+              action: OutlinedButton.icon(
+                onPressed: () => context.go(Routes.alerts),
+                icon: const Icon(Icons.add_alert_outlined, size: 18),
+                label: const Text('Add a check'),
+              ),
             )
           : ListView(
               padding: EdgeInsets.fromLTRB(pad, Space.md, pad, Space.xxl),

@@ -60,4 +60,24 @@ void main() {
     expect(md, contains('not acknowledged'));
     expect(md, contains('Nothing changed on servers'));
   });
+
+  test('comment-only checks are not changes, and repeats read once', () {
+    final s = shiftStats(
+      incidents: const [],
+      audit: [
+        _cmd('# security check (read-only)', now.subtract(const Duration(minutes: 5))),
+        _cmd('docker restart api', now.subtract(const Duration(minutes: 10))),
+        _cmd('docker restart api', now.subtract(const Duration(minutes: 20)), exit: 1),
+        _cmd('docker restart api', now.subtract(const Duration(minutes: 30))),
+      ],
+      since: since,
+      now: now,
+    );
+    expect(s.commands, 4);
+    expect(s.changes, hasLength(3));
+    final md = shiftReport(stats: s, uptime: const {}, nameOf: (k) => k, since: since, now: now);
+    expect(md, isNot(contains('security check')));
+    expect('docker restart api'.allMatches(md), hasLength(1));
+    expect(md, contains('×3 (1 failed)'));
+  });
 }

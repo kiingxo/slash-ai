@@ -131,13 +131,25 @@ String shiftReport({
   if (s.changes.isEmpty) {
     b.writeln('- Nothing changed on servers');
   } else {
-    for (final e in s.changes.take(15)) {
+    // The same command on the same server reads once, with a count.
+    final groups = <String, ({AuditEntry first, int n, int failed})>{};
+    for (final e in s.changes) {
+      final k = '${e.serverName}\u0000${e.source.label}\u0000${e.command}';
+      final g = groups[k];
+      groups[k] = g == null
+          ? (first: e, n: 1, failed: e.failed ? 1 : 0)
+          : (first: g.first, n: g.n + 1, failed: g.failed + (e.failed ? 1 : 0));
+    }
+    for (final g in groups.values.take(15)) {
+      final e = g.first;
       final cmd = e.command.split('\n').first;
+      final times = g.n > 1 ? ' ×${g.n}' : '';
+      final failed = g.failed == 0 ? '' : (g.n == 1 ? ' (failed)' : ' (${g.failed} failed)');
       b.writeln(
-        '- `${e.serverName}` ${e.source.label}: `${cmd.length > 80 ? '${cmd.substring(0, 80)}…' : cmd}`${e.failed ? ' (failed)' : ''}',
+        '- `${e.serverName}` ${e.source.label}: `${cmd.length > 80 ? '${cmd.substring(0, 80)}…' : cmd}`$times$failed',
       );
     }
-    if (s.changes.length > 15) b.writeln('- …and ${s.changes.length - 15} more in the audit log');
+    if (groups.length > 15) b.writeln('- …and ${groups.length - 15} more in the audit log');
   }
   return b.toString();
 }

@@ -159,6 +159,8 @@ bool _hasWriteRedirect(String segment) {
 CommandClass classifyCommand(String command) {
   final text = command.trim();
   if (text.isEmpty) return CommandClass.readOnly;
+  // Only comments, as in the labels the app records for its own read-only checks.
+  if (text.split('\n').every((l) => l.trim().isEmpty || l.trim().startsWith('#'))) return CommandClass.readOnly;
   for (final r in _destructive) {
     if (r.hasMatch(text)) return CommandClass.destructive;
   }
