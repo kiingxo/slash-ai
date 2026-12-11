@@ -259,6 +259,29 @@ class ServerSnapshot {
     );
   }
 
+  /// This snapshot with the numbers from a light probe; what runs on the box
+  /// (containers, services, processes) and the static facts are kept.
+  ServerSnapshot withNumbers(ServerSnapshot light) => ServerSnapshot(
+    at: light.at,
+    hostname: hostname,
+    os: os,
+    uptime: light.uptime.isEmpty ? uptime : light.uptime,
+    cores: cores,
+    load1: light.load1,
+    load5: light.load5,
+    load15: light.load15,
+    memUsedMb: light.memUsedMb,
+    memTotalMb: light.memTotalMb,
+    diskUsedKb: light.diskUsedKb,
+    diskTotalKb: light.diskTotalKb,
+    diskPercent: light.diskPercent,
+    hasDocker: hasDocker,
+    hasSystemd: hasSystemd,
+    containers: containers,
+    services: services,
+    processes: processes,
+  );
+
   double get cpuPercent => (load1 / (cores <= 0 ? 1 : cores) * 100).clamp(0, 100);
   double get memPercent => memTotalMb == 0 ? 0 : (memUsedMb / memTotalMb * 100).clamp(0, 100);
 

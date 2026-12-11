@@ -169,8 +169,9 @@ class SshConnection {
     );
   }
 
-  Future<ServerSnapshot> snapshot() async {
-    final r = await run('sh -c ${shellQuote(probeScript)}', timeout: const Duration(seconds: 30));
+  /// A full probe, or with [light] only the numbers (see [lightProbeScript]).
+  Future<ServerSnapshot> snapshot({bool light = false}) async {
+    final r = await run('sh -c ${shellQuote(light ? lightProbeScript : probeScript)}', timeout: const Duration(seconds: 30));
     return parseSnapshot(r.stdout);
   }
 

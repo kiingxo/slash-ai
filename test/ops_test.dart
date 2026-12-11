@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slash/features/ops/ops_logic.dart';
 import 'package:slash/ops/containers.dart';
 import 'package:slash/ops/models.dart';
+import 'package:slash/ops/parsers.dart';
 
 void main() {
   group('container inspect', () {
@@ -81,6 +82,31 @@ void main() {
       expect(back.failedServices.single.name, 'nginx');
       expect(back.processes.single.cpu, 12.5);
       expect(back.alerts, snap.alerts);
+    });
+
+    test('a light probe updates numbers and keeps what runs on the box', () {
+      final full = ServerSnapshot.tryFromJson({
+        'at': '2026-12-11T09:00:00Z',
+        'hostname': 'web-1',
+        'os': 'Ubuntu',
+        'uptime': '3 days',
+        'cores': 2,
+        'hasDocker': true,
+        'containers': [
+          {'id': 'a', 'name': 'api', 'image': 'api', 'status': 'Up', 'state': 'running'},
+        ],
+      })!;
+      const out = '\n__slash__ UPTIME\nup 4 days\n__slash__ LOAD\n1.00 0.50 0.25 1/100 1\n'
+          '__slash__ MEMORY\n              total used\nMem: 4000 1000 3000\n'
+          '__slash__ DISK\nFilesystem 1024-blocks Used Available Capacity Mounted\n/dev/sda 100 40 60 40% /\n';
+      final next = full.withNumbers(parseSnapshot(out));
+      expect(next.hostname, 'web-1');
+      expect(next.cores, 2);
+      expect(next.containers.single.name, 'api');
+      expect(next.uptime, '4 days');
+      expect(next.cpuPercent, 50);
+      expect(next.memPercent, 25);
+      expect(next.diskPercent, 40);
     });
 
     test('ignores data it cannot read', () {

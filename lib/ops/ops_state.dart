@@ -199,14 +199,19 @@ class TelemetryController extends Notifier<ServerTelemetry> {
 
   final String serverId;
   Timer? _timer;
+  var _ticks = 0;
   static const _history = 40;
   static const interval = Duration(seconds: 8);
+
+  /// Every this many ticks the timer runs a full probe; the rest only read
+  /// the cheap numbers, so watching a server costs it next to nothing.
+  static const fullEvery = 4;
 
   @override
   ServerTelemetry build() {
     ref.onDispose(() => _timer?.cancel());
     Future.microtask(refresh);
-    _timer = Timer.periodic(interval, (_) => refresh());
+    _timer = Timer.periodic(interval, (_) => refresh(full: ++_ticks % fullEvery == 0));
     final last = _lastTelemetry[serverId];
     if (last != null) return last.copyWith(clearError: true, refreshing: false, stale: true);
     final saved = ServerSnapshot.tryFromJson(ref.read(prefsProvider).json(PrefKeys.lastSnapshot(serverId)));
@@ -218,7 +223,7 @@ class TelemetryController extends Notifier<ServerTelemetry> {
     return next.length > _history ? next.sublist(next.length - _history) : next;
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool full = true}) async {
     if (state.refreshing && state.snapshot != null) return;
     state = state.copyWith(refreshing: true);
     try {
@@ -226,7 +231,10 @@ class TelemetryController extends Notifier<ServerTelemetry> {
           .read(sshPoolProvider)
           .connect(serverId)
           .timeout(const Duration(seconds: 30), onTimeout: () => throw const SshException('Connection timed out.'));
-      final snap = await conn.snapshot();
+      final prev = state.snapshot;
+      final light = !full && prev != null && !state.stale;
+      final probed = await conn.snapshot(light: light);
+      final snap = light ? prev.withNumbers(probed) : probed;
       if (!ref.mounted) return;
       state = state.copyWith(
         snapshot: snap,

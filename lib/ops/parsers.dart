@@ -22,6 +22,17 @@ s SYSTEMD; if command -v systemctl >/dev/null 2>&1; then echo yes; systemctl lis
 s PROCESSES; ps -eo pid,comm,%cpu,%mem --sort=-%cpu 2>/dev/null | head -n 11
 ''';
 
+/// The cheap part of [probeScript]: reads from /proc and two tiny tools,
+/// for the frequent tick between full probes.
+const lightProbeScript = r'''
+set +e
+s() { printf '\n__slash__ %s\n' "$1"; }
+s UPTIME; uptime -p 2>/dev/null || uptime
+s LOAD; cat /proc/loadavg 2>/dev/null || echo '0 0 0'
+s MEMORY; free -m 2>/dev/null
+s DISK; df -Pk / 2>/dev/null
+''';
+
 Map<String, String> parseSections(String output) {
   final sections = <String, StringBuffer>{};
   String? current;
