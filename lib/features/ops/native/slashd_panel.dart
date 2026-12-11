@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -232,6 +233,9 @@ class _LiveState extends State<_Live> {
     final mem = s?['mem'] as Map<String, dynamic>?;
     final cores = (cpu?['per_core_pct'] as List? ?? const []).map(_num).toList();
     final memPct = mem == null || _num(mem['total']) == 0 ? 0.0 : 100 * _num(mem['used']) / _num(mem['total']);
+    // Scale to recent use so a quiet server still draws a readable line, in steps of 10%.
+    final peak = _cpu.isEmpty ? 0.0 : _cpu.reduce(math.max);
+    final scale = (((math.max(peak * 1.25, 20)) / 10).ceil() * 10).clamp(20, 100).toDouble();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -256,33 +260,34 @@ class _LiveState extends State<_Live> {
                         _Big(label: 'steal', value: '${_num(cpu?['steal_pct']).toStringAsFixed(1)}%', warn: _num(cpu?['steal_pct']) > 10),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    Stack(
+                      children: [
+                        Sparkline(values: _cpu, max: scale, height: 44, color: p.accent),
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: Text('${scale.round()}%', style: SlashTheme.mono(size: 10, color: p.textFaint)),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
-                    SizedBox(height: 44, child: Sparkline(values: _cpu, max: 100, height: 44, color: p.accent)),
-                    const SizedBox(height: 12),
-                    // Per-core bars.
+                    // Per-core bars; a few cores get narrow bars rather than wide slabs.
                     SizedBox(
-                      height: 34,
+                      height: 24,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           for (final c in cores.take(64))
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 1),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 400),
-                                  height: 2 + 32 * (c.clamp(0, 100) / 100),
-                                  decoration: BoxDecoration(
-                                    color: c > 90 ? p.danger : (c > 60 ? p.warning : p.textMuted),
-                                    borderRadius: const BorderRadius.all(Radius.circular(1)),
-                                  ),
-                                ),
-                              ),
+                            _coreBar(
+                              p,
+                              c,
+                              width: cores.length <= 16 ? 8 : null,
                             ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text('${cores.length} cores · load ${(s['load'] as List? ?? const []).map((l) => _num(l).toStringAsFixed(2)).join(' ')}',
                         style: SlashTheme.mono(size: 11, color: p.textFaint)),
                     const SizedBox(height: 12),
@@ -313,6 +318,22 @@ class _LiveState extends State<_Live> {
       ],
     );
   }
+}
+
+Widget _coreBar(SlashPalette p, double c, {double? width}) {
+  final bar = Padding(
+    padding: EdgeInsets.only(right: width == null ? 2 : 4),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 400),
+      width: width,
+      height: 2 + 22 * (c.clamp(0, 100) / 100),
+      decoration: BoxDecoration(
+        color: c > 90 ? p.danger : (c > 60 ? p.warning : p.textMuted),
+        borderRadius: const BorderRadius.all(Radius.circular(1)),
+      ),
+    ),
+  );
+  return width == null ? Expanded(child: bar) : bar;
 }
 
 class _Big extends StatelessWidget {
