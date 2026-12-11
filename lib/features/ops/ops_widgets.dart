@@ -29,7 +29,7 @@ class SshUnavailable extends StatelessWidget {
 ({Tone tone, String label, bool pulse}) telemetryStatus(ServerTelemetry t) {
   final snap = t.snapshot;
   if (t.error != null) return (tone: Tone.danger, label: 'Offline', pulse: false);
-  if (snap == null) return (tone: Tone.neutral, label: 'Connecting…', pulse: true);
+  if (snap == null || t.stale) return (tone: Tone.neutral, label: 'Connecting…', pulse: true);
   final n = snap.alerts.length;
   if (n > 0) return (tone: Tone.warning, label: n == 1 ? '1 alert' : '$n alerts', pulse: true);
   return (tone: Tone.success, label: 'Healthy', pulse: false);

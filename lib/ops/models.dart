@@ -92,6 +92,24 @@ class ContainerInfo {
   final String state;
   final String ports;
 
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'image': image,
+    'status': status,
+    'state': state,
+    'ports': ports,
+  };
+
+  factory ContainerInfo.fromJson(Map<String, Object?> j) => ContainerInfo(
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    image: j['image'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    state: j['state'] as String? ?? '',
+    ports: j['ports'] as String? ?? '',
+  );
+
   bool get isRunning => state == 'running';
   bool get isHealthy => isRunning && !status.toLowerCase().contains('unhealthy');
 }
@@ -110,6 +128,15 @@ class ServiceInfo {
   final String sub;
   final String description;
 
+  Map<String, Object?> toJson() => {'name': name, 'active': active, 'sub': sub, 'description': description};
+
+  factory ServiceInfo.fromJson(Map<String, Object?> j) => ServiceInfo(
+    name: j['name'] as String? ?? '',
+    active: j['active'] as String? ?? '',
+    sub: j['sub'] as String? ?? '',
+    description: j['description'] as String? ?? '',
+  );
+
   bool get isHealthy => active == 'active';
   bool get isFailed => active == 'failed';
 }
@@ -127,6 +154,15 @@ class ProcessInfo {
   final String command;
   final double cpu;
   final double memory;
+
+  Map<String, Object?> toJson() => {'pid': pid, 'command': command, 'cpu': cpu, 'memory': memory};
+
+  factory ProcessInfo.fromJson(Map<String, Object?> j) => ProcessInfo(
+    pid: (j['pid'] as num?)?.toInt() ?? 0,
+    command: j['command'] as String? ?? '',
+    cpu: (j['cpu'] as num?)?.toDouble() ?? 0,
+    memory: (j['memory'] as num?)?.toDouble() ?? 0,
+  );
 }
 
 @immutable
@@ -170,6 +206,58 @@ class ServerSnapshot {
   final List<ContainerInfo> containers;
   final List<ServiceInfo> services;
   final List<ProcessInfo> processes;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toIso8601String(),
+    'hostname': hostname,
+    'os': os,
+    'uptime': uptime,
+    'cores': cores,
+    'load1': load1,
+    'load5': load5,
+    'load15': load15,
+    'memUsedMb': memUsedMb,
+    'memTotalMb': memTotalMb,
+    'diskUsedKb': diskUsedKb,
+    'diskTotalKb': diskTotalKb,
+    'diskPercent': diskPercent,
+    'hasDocker': hasDocker,
+    'hasSystemd': hasSystemd,
+    'containers': [for (final c in containers) c.toJson()],
+    'services': [for (final s in services) s.toJson()],
+    'processes': [for (final p in processes) p.toJson()],
+  };
+
+  /// Returns null when [j] isn't a snapshot this version can read.
+  static ServerSnapshot? tryFromJson(Object? j) {
+    if (j is! Map) return null;
+    final at = DateTime.tryParse(j['at'] as String? ?? '');
+    if (at == null) return null;
+    List<Map<String, Object?>> list(String k) => [
+      for (final e in (j[k] as List? ?? const [])) if (e is Map) e.cast<String, Object?>(),
+    ];
+    num n(String k) => j[k] as num? ?? 0;
+    return ServerSnapshot(
+      at: at,
+      hostname: j['hostname'] as String? ?? '',
+      os: j['os'] as String? ?? '',
+      uptime: j['uptime'] as String? ?? '',
+      cores: n('cores').toInt(),
+      load1: n('load1').toDouble(),
+      load5: n('load5').toDouble(),
+      load15: n('load15').toDouble(),
+      memUsedMb: n('memUsedMb').toInt(),
+      memTotalMb: n('memTotalMb').toInt(),
+      diskUsedKb: n('diskUsedKb').toInt(),
+      diskTotalKb: n('diskTotalKb').toInt(),
+      diskPercent: n('diskPercent').toDouble(),
+      hasDocker: j['hasDocker'] == true,
+      hasSystemd: j['hasSystemd'] == true,
+      containers: [for (final c in list('containers')) ContainerInfo.fromJson(c)],
+      services: [for (final s in list('services')) ServiceInfo.fromJson(s)],
+      processes: [for (final p in list('processes')) ProcessInfo.fromJson(p)],
+    );
+  }
 
   double get cpuPercent => (load1 / (cores <= 0 ? 1 : cores) * 100).clamp(0, 100);
   double get memPercent => memTotalMb == 0 ? 0 : (memUsedMb / memTotalMb * 100).clamp(0, 100);

@@ -1,7 +1,47 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slash/features/ops/ops_logic.dart';
+import 'package:slash/ops/models.dart';
 
 void main() {
+  group('saved snapshot', () {
+    test('survives a JSON round trip', () {
+      final snap = ServerSnapshot(
+        at: DateTime.utc(2026, 12, 11, 9, 41),
+        hostname: 'web-1',
+        os: 'Ubuntu 24.04',
+        uptime: '3 days',
+        cores: 4,
+        load1: 1.5,
+        load5: 1.2,
+        load15: 0.9,
+        memUsedMb: 2048,
+        memTotalMb: 8192,
+        diskUsedKb: 100,
+        diskTotalKb: 400,
+        diskPercent: 25,
+        hasDocker: true,
+        hasSystemd: true,
+        containers: const [ContainerInfo(id: 'a1', name: 'api', image: 'api:1', status: 'Up', state: 'running')],
+        services: const [ServiceInfo(name: 'nginx', active: 'failed', sub: 'failed', description: 'web')],
+        processes: const [ProcessInfo(pid: 7, command: 'node', cpu: 12.5, memory: 3)],
+      );
+      final back = ServerSnapshot.tryFromJson(snap.toJson())!;
+      expect(back.at, snap.at);
+      expect(back.hostname, 'web-1');
+      expect(back.cpuPercent, snap.cpuPercent);
+      expect(back.containers.single.name, 'api');
+      expect(back.failedServices.single.name, 'nginx');
+      expect(back.processes.single.cpu, 12.5);
+      expect(back.alerts, snap.alerts);
+    });
+
+    test('ignores data it cannot read', () {
+      expect(ServerSnapshot.tryFromJson(null), isNull);
+      expect(ServerSnapshot.tryFromJson('x'), isNull);
+      expect(ServerSnapshot.tryFromJson({'hostname': 'web-1'}), isNull);
+    });
+  });
+
   group('detectLogLevel', () {
     test('errors across formats', () {
       expect(detectLogLevel('2024-01-01 ERROR db connection refused'), LogLevel.error);

@@ -55,6 +55,7 @@ abstract final class PrefKeys {
   static const recentRepos = 'github.recentRepos';
   static const servers = 'ops.servers';
   static const runbooks = 'ops.runbooks';
+  static String lastSnapshot(String serverId) => 'ops.$serverId.snapshot';
   static const sessions = 'agent.sessions';
   static const commandHistory = 'commands.history';
   static const pinnedCommands = 'commands.pinned';

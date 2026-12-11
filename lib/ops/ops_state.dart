@@ -49,6 +49,8 @@ class ServersController extends Notifier<List<ServerProfile>> {
   Future<void> remove(String id) async {
     state = state.where((s) => s.id != id).toList();
     await _persist();
+    await _prefs.remove(PrefKeys.lastSnapshot(id));
+    _lastTelemetry.remove(id);
     await _vault.delete(VaultKeys.serverSecret(id));
     await _vault.delete(VaultKeys.serverPassphrase(id));
     ref.read(sshPoolProvider).drop(id);
@@ -150,6 +152,7 @@ class ServerTelemetry {
     this.disk = const [],
     this.error,
     this.refreshing = false,
+    this.stale = false,
   });
 
   final ServerSnapshot? snapshot;
@@ -158,6 +161,9 @@ class ServerTelemetry {
   final List<double> disk;
   final String? error;
   final bool refreshing;
+
+  /// The snapshot is from an earlier visit; no live reading has arrived yet.
+  final bool stale;
 
   bool get connected => snapshot != null && error == null;
 
@@ -169,6 +175,7 @@ class ServerTelemetry {
     String? error,
     bool clearError = false,
     bool? refreshing,
+    bool? stale,
   }) => ServerTelemetry(
     snapshot: snapshot ?? this.snapshot,
     cpu: cpu ?? this.cpu,
@@ -176,8 +183,12 @@ class ServerTelemetry {
     disk: disk ?? this.disk,
     error: clearError ? null : (error ?? this.error),
     refreshing: refreshing ?? this.refreshing,
+    stale: stale ?? this.stale,
   );
 }
+
+/// Last telemetry per server, so reopening a server shows numbers at once.
+final _lastTelemetry = <String, ServerTelemetry>{};
 
 class TelemetryController extends Notifier<ServerTelemetry> {
   TelemetryController(this.serverId);
@@ -192,7 +203,10 @@ class TelemetryController extends Notifier<ServerTelemetry> {
     ref.onDispose(() => _timer?.cancel());
     Future.microtask(refresh);
     _timer = Timer.periodic(interval, (_) => refresh());
-    return const ServerTelemetry(refreshing: true);
+    final last = _lastTelemetry[serverId];
+    if (last != null) return last.copyWith(clearError: true, refreshing: false, stale: true);
+    final saved = ServerSnapshot.tryFromJson(ref.read(prefsProvider).json(PrefKeys.lastSnapshot(serverId)));
+    return ServerTelemetry(snapshot: saved, stale: saved != null);
   }
 
   List<double> _push(List<double> list, double v) {
@@ -214,7 +228,10 @@ class TelemetryController extends Notifier<ServerTelemetry> {
         disk: _push(state.disk, snap.diskPercent),
         clearError: true,
         refreshing: false,
+        stale: false,
       );
+      _lastTelemetry[serverId] = state;
+      unawaited(ref.read(prefsProvider).setJson(PrefKeys.lastSnapshot(serverId), snap.toJson()));
     } catch (e) {
       if (!ref.mounted) return;
       ref.read(sshPoolProvider).drop(serverId);

@@ -189,7 +189,7 @@ class _Dashboard extends ConsumerWidget {
     final top = <Widget>[
       _Header(server: server, telemetry: telemetry, snapshot: snapshot),
       IncidentBanner(serverId: server.id),
-      if (snapshot.alerts.isNotEmpty) _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
+      if (snapshot.alerts.isNotEmpty && !telemetry.stale) _AgentCta(alerts: snapshot.alerts, onTap: () => _askAgent(context, ref)),
       // One row on phones; the Live tab below carries history and the moving numbers.
       _Gauges(telemetry: telemetry, snapshot: snapshot, compact: !wide),
       if (snapshot.alerts.isNotEmpty) _Alerts(alerts: snapshot.alerts),
