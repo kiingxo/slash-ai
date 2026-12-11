@@ -107,7 +107,11 @@ class SshPool {
   Future<SshConnection> connect(String serverId) {
     final existing = _connections[serverId];
     if (existing != null && !existing.isClosed) return Future.value(existing);
-    return _pending[serverId] ??= _open(serverId).whenComplete(() => _pending.remove(serverId));
+    // A block body: `=> _pending.remove(..)` would hand whenComplete the
+    // pending future itself to wait on, and it would never complete.
+    return _pending[serverId] ??= _open(serverId).whenComplete(() {
+      _pending.remove(serverId);
+    });
   }
 
   Future<SshConnection> _open(String serverId) async {
@@ -218,7 +222,10 @@ class TelemetryController extends Notifier<ServerTelemetry> {
     if (state.refreshing && state.snapshot != null) return;
     state = state.copyWith(refreshing: true);
     try {
-      final conn = await ref.read(sshPoolProvider).connect(serverId);
+      final conn = await ref
+          .read(sshPoolProvider)
+          .connect(serverId)
+          .timeout(const Duration(seconds: 30), onTimeout: () => throw const SshException('Connection timed out.'));
       final snap = await conn.snapshot();
       if (!ref.mounted) return;
       state = state.copyWith(
