@@ -231,7 +231,7 @@ final List<SlashCommand> builtInCommands = [
   ),
 
   // ── Navigation ─────────────────────────────────────────────────────────
-  SlashCommand(name: 'home', title: 'Today', icon: Icons.space_dashboard_rounded, group: 'Go to', run: (c) async => _go(c, Routes.home)),
+  SlashCommand(name: 'home', title: 'Pulse', icon: Icons.space_dashboard_rounded, group: 'Go to', run: (c) async => _go(c, Routes.home)),
   SlashCommand(name: 'agent', title: 'Agent sessions', icon: Icons.auto_awesome_rounded, group: 'Go to', run: (c) async => _go(c, Routes.agent)),
   SlashCommand(
     name: 'open',

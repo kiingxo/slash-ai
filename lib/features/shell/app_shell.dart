@@ -267,7 +267,7 @@ class _BottomBar extends ConsumerWidget {
   final int current;
   final ValueChanged<int> onSelect;
 
-  /// Branch indexes shown as tabs: Today, Fleet | Kit, Agent. Code and the
+  /// Branch indexes shown as tabs: Pulse, Fleet | Kit, Agent. Code and the
   /// GitHub screens stay reachable from the palette and the sidebar.
   static const _left = [0, 6];
   static const _right = [8, 1];

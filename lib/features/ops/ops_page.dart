@@ -297,6 +297,18 @@ class ServerCard extends ConsumerWidget {
                     ],
                   ),
           ),
+          if (snap != null && snap.alerts.isEmpty) ...[
+            const SizedBox(height: Space.sm),
+            Padding(
+              padding: const EdgeInsets.only(right: Space.md),
+              child: Text(
+                serverFacts(snap),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SlashTheme.mono(size: 11, color: p.textFaint),
+              ),
+            ),
+          ],
           if (snap != null && snap.alerts.isNotEmpty) ...[
             const SizedBox(height: Space.sm),
             Padding(
@@ -321,6 +333,19 @@ class ServerCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// What runs on the box, in one line: uptime, apps, services.
+String serverFacts(ServerSnapshot s) {
+  final up = s.uptime.split(',').first.trim();
+  final running = s.containers.where((c) => c.isRunning).length;
+  final failed = s.failedServices.length;
+  return [
+    if (up.isNotEmpty) 'up $up',
+    if (s.hasDocker) '$running/${s.containers.length} apps running',
+    if (s.hasSystemd) failed > 0 ? '$failed services failed' : '${s.services.length} services',
+    'load ${s.load1.toStringAsFixed(2)}',
+  ].join(' · ');
 }
 
 class _ServerMenu extends ConsumerWidget {

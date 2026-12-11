@@ -16,12 +16,12 @@ Add a server once over SSH and you get its live numbers, a terminal, its logs an
 
 <table>
   <tr>
-    <td><img src="docs/screens/today.png" alt="Today"></td>
+    <td><img src="docs/screens/pulse.png" alt="Pulse"></td>
     <td><img src="docs/screens/server.png" alt="A server"></td>
     <td><img src="docs/screens/security.png" alt="Security check"></td>
   </tr>
   <tr>
-    <td align="center">Today</td>
+    <td align="center">Pulse</td>
     <td align="center">A server</td>
     <td align="center">Security check</td>
   </tr>

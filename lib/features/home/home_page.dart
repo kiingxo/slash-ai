@@ -9,15 +9,18 @@ import '../../app/routes.dart';
 import '../../commands/palette.dart';
 import '../../core/util/format.dart';
 import '../../design/design.dart';
+import '../../env/command_policy.dart';
 import '../../github/github_state.dart';
 import '../../github/models.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../../ops/alerts/alerts_state.dart';
+import '../../ops/audit.dart';
 import '../agent/agent_state.dart';
 import '../agent/incident_card.dart';
 import '../agent/agent_widgets.dart';
 import '../ops/ops_widgets.dart';
+import '../ops/ops_page.dart';
 import '../shell/workspace_picker.dart';
 
 final reviewRequestsProvider = FutureProvider.autoDispose<List<PullRequest>>((ref) async {
@@ -112,7 +115,7 @@ class HomePage extends ConsumerWidget {
                         badge: setup,
                         onTap: () => showOpsSheet<void>(
                           context,
-                          title: 'Today',
+                          title: 'Getting set up',
                           builder: (_) => _SetupCard(needsAi: needsAi, needsServer: needsServer, needsGitHub: needsGitHub),
                         ),
                       ),
@@ -124,7 +127,7 @@ class HomePage extends ConsumerWidget {
                   const SizedBox(height: 20),
                   Text.rich(
                     TextSpan(children: [
-                      TextSpan(text: '/ today · ', style: TextStyle(color: p.accent)),
+                      TextSpan(text: '/ pulse · ', style: TextStyle(color: p.accent)),
                       TextSpan(text: _dateLabel(DateTime.now()).toUpperCase(), style: TextStyle(color: p.accent)),
                     ]),
                     style: SlashTheme.label(p),
@@ -149,8 +152,10 @@ class HomePage extends ConsumerWidget {
                     for (final i in incidents.take(3)) IncidentCard(incident: i),
                     const SizedBox(height: Space.md),
                   ],
-                  const _AskBar(),
                   _FleetStrip(servers: servers),
+                  const _Activity(),
+                  const SizedBox(height: 22),
+                  const _AskBar(),
                   if (failing.isNotEmpty || reviews.isNotEmpty) ...[
                     const SectionHeader('needs you', padding: EdgeInsets.fromLTRB(2, 22, 2, 10)),
                     for (final run in failing.take(2))
@@ -520,83 +525,85 @@ class _FleetStrip extends StatelessWidget {
       children: [
         SectionHeader(
           'fleet',
-          padding: const EdgeInsets.fromLTRB(2, 22, 0, 6),
+          padding: const EdgeInsets.fromLTRB(2, 6, 0, 10),
           trailing: SectionLink(servers.isEmpty ? 'add' : 'all', onTap: () => context.go(Routes.ops)),
         ),
         if (servers.isEmpty)
           Text('Add a VPS to watch health, tail logs and open a terminal.', style: TextStyle(color: p.textFaint))
         else
-          Row(
-            children: [
-              for (final (i, s) in servers.take(3).indexed) ...[
-                if (i > 0) const SizedBox(width: Space.sm),
-                Expanded(child: _ServerMini(server: s)),
-              ],
-              for (var i = servers.length; i < 3 && servers.length < 3 && servers.length > 1; i++) ...[
-                const SizedBox(width: Space.sm),
-                const Expanded(child: SizedBox.shrink()),
-              ],
-            ],
+          for (final (i, s) in servers.take(3).indexed) ...[
+            if (i > 0) const SizedBox(height: Space.sm),
+            ServerCard(server: s),
+          ],
+        if (servers.length > 3)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.sm),
+            child: Text('+${servers.length - 3} more in Fleet', style: SlashTheme.mono(size: 11, color: p.textFaint)),
           ),
       ],
     );
   }
 }
 
-class _ServerMini extends ConsumerWidget {
-  const _ServerMini({required this.server});
-
-  final ServerProfile server;
+/// The last few changes made on any server: what, where, when. Read-only
+/// checks are left to the audit log, and repeats read once.
+class _Activity extends ConsumerWidget {
+  const _Activity();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
-    final t = ref.watch(telemetryProvider(server.id));
-    final snap = t.snapshot;
-    final tone = t.error != null
-        ? Tone.danger
-        : snap == null
-        ? Tone.neutral
-        : snap.healthy
-        ? Tone.success
-        : Tone.warning;
-    final c = tone == Tone.neutral ? p.textFaint : tone.color(p);
-    return Material(
-      color: p.surface,
-      shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radii.md), side: BorderSide(color: p.border)),
-      child: InkWell(
-        borderRadius: const BorderRadius.all(Radii.md),
-        onTap: () => context.go(Routes.server(server.id)),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  StatusDot(tone: tone, pulse: snap == null && t.error == null),
-                  const SizedBox(width: 2),
-                  Expanded(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5))),
-                ],
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 24,
-                child: t.cpu.length > 1 ? Sparkline(values: t.cpu, height: 24, max: 100, color: c) : Divider(color: p.border),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                t.error != null
-                    ? 'offline'
-                    : snap == null
-                    ? 'connecting'
-                    : 'cpu ${snap.cpuPercent.round()}%',
-                style: SlashTheme.mono(size: 10.5, color: t.error != null ? p.danger : p.textFaint, height: 1.2),
-              ),
-            ],
-          ),
+    final entries = <({AuditEntry e, int n})>[];
+    for (final e in ref.watch(auditLogProvider)) {
+      if (e.source != AuditSource.delegate && classifyCommand(e.command) == CommandClass.readOnly) continue;
+      final last = entries.isEmpty ? null : entries.last;
+      if (last != null && last.e.serverId == e.serverId && last.e.command == e.command) {
+        entries[entries.length - 1] = (e: last.e, n: last.n + 1);
+      } else if (entries.length == 4) {
+        break;
+      } else {
+        entries.add((e: e, n: 1));
+      }
+    }
+    if (entries.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          'activity',
+          padding: const EdgeInsets.fromLTRB(2, 22, 0, 8),
+          trailing: SectionLink('audit', onTap: () => context.go(Routes.audit())),
         ),
-      ),
+        for (final (:e, :n) in entries)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Text(
+                  e.exitCode == null ? '·' : (e.failed ? '✕' : '✓'),
+                  style: SlashTheme.mono(size: 11.5, color: e.failed ? p.danger : p.success),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: '${e.serverName}  ', style: TextStyle(color: p.textFaint)),
+                        TextSpan(text: e.command.split('\n').first, style: TextStyle(color: p.text)),
+                        if (n > 1) TextSpan(text: '  ×$n', style: TextStyle(color: p.textFaint)),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SlashTheme.mono(size: 11.5),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(timeAgo(e.at), style: SlashTheme.mono(size: 11, color: p.textFaint)),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

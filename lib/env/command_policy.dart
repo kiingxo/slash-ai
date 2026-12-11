@@ -195,7 +195,8 @@ CommandClass classifyCommand(String command) {
     final subs = _readOnlySub[cmd];
     if (subs != null) {
       final sub = args.firstWhere((a) => cmd == 'ip' || cmd == 'tar' || cmd == 'dpkg' || cmd == 'rpm' || cmd == 'nginx' || cmd == 'crontab' || cmd == 'iptables' || cmd == 'unzip' || !a.startsWith('-'), orElse: () => '');
-      if (!subs.contains(sub)) return CommandClass.mutating;
+      // Bare `systemctl --flags` lists units.
+      if (!subs.contains(sub) && !(cmd == 'systemctl' && sub.isEmpty)) return CommandClass.mutating;
       if (cmd == 'docker' && sub == 'compose' && !args.any((a) => const {'ps', 'logs', 'config', 'ls', 'top', 'images'}.contains(a))) {
         return CommandClass.mutating;
       }

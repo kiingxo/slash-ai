@@ -25,6 +25,8 @@ void main() {
         'ps aux | sort -k3 -nr | head',
         'grep -rn error /var/log/app 2>&1',
         'ls >/dev/null',
+        'systemctl --failed --no-pager || true',
+        '# security check (read-only)',
       ]) {
         expect(classifyCommand(c), CommandClass.readOnly, reason: c);
       }
@@ -46,6 +48,8 @@ void main() {
         r'echo $(whoami)',
         'find . -name "*.log" -delete',
         'docker compose up -d',
+        'systemctl --now enable nginx',
+        '# note\nrm -rf /tmp/x',
       ]) {
         expect(classifyCommand(c), isNot(CommandClass.readOnly), reason: c);
       }

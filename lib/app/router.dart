@@ -144,7 +144,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 /// Destinations in the order of the shell branches above.
 const shellDestinations = <({String label, IconData icon, IconData selected, String path})>[
-  (label: 'Today', icon: Icons.space_dashboard_outlined, selected: Icons.space_dashboard_rounded, path: Routes.home),
+  (label: 'Pulse', icon: Icons.space_dashboard_outlined, selected: Icons.space_dashboard_rounded, path: Routes.home),
   (label: 'Agent', icon: Icons.auto_awesome_outlined, selected: Icons.auto_awesome_rounded, path: Routes.agent),
   (label: 'Code', icon: Icons.code_rounded, selected: Icons.code_rounded, path: Routes.code),
   (label: 'Pull requests', icon: Icons.merge_type_rounded, selected: Icons.merge_type_rounded, path: Routes.pulls),
