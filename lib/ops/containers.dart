@@ -83,3 +83,62 @@ String redeployCommand(ContainerDetail d) {
   return 'cd ${shellQuote(d.workingDir!)} && $compose pull $svc && $compose up -d --no-deps $svc';
 }
 
+
+// ---------------------------------------------------------------------------
+// The service's .env file
+// ---------------------------------------------------------------------------
+
+/// The `.env` beside the Compose file, the one Compose (and Coolify) read.
+String envFilePath(ContainerDetail d) => '${d.workingDir}/.env';
+
+/// Prints the file, with sudo when this user can't read it; nothing if absent.
+String envReadCommand(ContainerDetail d) {
+  final f = shellQuote(envFilePath(d));
+  return 'if [ -r $f ]; then cat $f; elif [ -e $f ]; then sudo -n cat $f; else exit 3; fi';
+}
+
+/// Backs the file up to `.env.slash.bak`, then writes stdin over it, keeping
+/// its owner and mode.
+String envWriteCommand(ContainerDetail d) {
+  final f = shellQuote(envFilePath(d));
+  final bak = shellQuote('${envFilePath(d)}.slash.bak');
+  return 'if [ -w $f ]; then cp -p $f $bak && cat > $f; '
+      'else sudo -n cp -p $f $bak && sudo -n tee $f > /dev/null; fi';
+}
+
+/// Recreates just this service so it picks up the new environment.
+String applyEnvCommand(ContainerDetail d) {
+  if (!d.canRedeploy) throw StateError('Not a Compose container');
+  final compose = [
+    'docker compose',
+    '-p ${shellQuote(d.composeProject!)}',
+    for (final f in d.configFiles) '-f ${shellQuote(f)}',
+  ].join(' ');
+  return 'cd ${shellQuote(d.workingDir!)} && $compose up -d --no-deps --force-recreate ${shellQuote(d.composeService!)}';
+}
+
+final _envLine = RegExp(r'^(export\s+)?[A-Za-z_][A-Za-z0-9_.]*=');
+
+/// 1-based numbers of lines that are neither blank, a comment nor KEY=value.
+List<int> envLineErrors(String text) => [
+  for (final (i, l) in text.split('\n').indexed)
+    if (l.trim().isNotEmpty && !l.trimLeft().startsWith('#') && !_envLine.hasMatch(l.trimLeft())) i + 1,
+];
+
+/// KEY → value as written (quotes kept), last one wins.
+Map<String, String> envEntries(String text) => {
+  for (final l in text.split('\n'))
+    if (_envLine.hasMatch(l.trimLeft()))
+      l.trimLeft().replaceFirst(RegExp(r'^export\s+'), '').split('=').first:
+          l.trimLeft().substring(l.trimLeft().indexOf('=') + 1),
+};
+
+/// Which keys a save adds, removes or changes; values are never shown.
+({List<String> added, List<String> removed, List<String> changed}) envDiff(String before, String after) {
+  final a = envEntries(before), b = envEntries(after);
+  return (
+    added: [for (final k in b.keys) if (!a.containsKey(k)) k],
+    removed: [for (final k in a.keys) if (!b.containsKey(k)) k],
+    changed: [for (final k in b.keys) if (a.containsKey(k) && a[k] != b[k]) k],
+  );
+}

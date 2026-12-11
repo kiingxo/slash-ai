@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slash/features/ops/ops_logic.dart';
 import 'package:slash/ops/containers.dart';
@@ -45,6 +48,52 @@ void main() {
       expect(d.canRedeploy, isFalse);
       expect(d.startedAt, isNull);
       expect(() => redeployCommand(d), throwsStateError);
+    });
+
+    test('env file commands quote the folder and keep a backup', () {
+      final d = parseInspect(compose);
+      expect(envReadCommand(d), contains("'/srv/shop it'\\''s/.env'"));
+      final w = envWriteCommand(d);
+      expect(w, contains('.env.slash.bak'));
+      expect(w, contains('cp -p'));
+      expect(w, contains('sudo -n tee'));
+      expect(applyEnvCommand(d), endsWith("up -d --no-deps --force-recreate 'api'"));
+    });
+
+    test('env file commands read, back up and write a real file', () async {
+      final dir = await Directory.systemTemp.createTemp('slash env');
+      addTearDown(() => dir.delete(recursive: true));
+      final d = parseInspect(compose.replaceAll('/srv/shop it\'s', dir.path));
+      Future<ProcessResult> sh(String cmd, [String? input]) async {
+        final p = await Process.start('sh', ['-c', cmd]);
+        if (input != null) p.stdin.write(input);
+        await p.stdin.close();
+        final out = await p.stdout.transform(utf8.decoder).join();
+        final err = await p.stderr.transform(utf8.decoder).join();
+        return ProcessResult(p.pid, await p.exitCode, out, err);
+      }
+
+      expect((await sh(envReadCommand(d))).exitCode, 3);
+      final env = File('${dir.path}/.env')..writeAsStringSync('A=1\n');
+      await Process.run('chmod', ['640', env.path]);
+      expect((await sh(envReadCommand(d))).stdout, 'A=1\n');
+      final w = await sh(envWriteCommand(d), 'A=2\nB=3\n');
+      expect(w.exitCode, 0, reason: '${w.stderr}');
+      expect(env.readAsStringSync(), 'A=2\nB=3\n');
+      expect(File('${dir.path}/.env.slash.bak').readAsStringSync(), 'A=1\n');
+      expect((await Process.run('stat', ['-f', '%Lp', env.path])).stdout.toString().trim(), '640');
+    }, skip: !Platform.isMacOS);
+
+    test('env lines are checked and diffed by key', () {
+      const before = '# db\nDB_URL=postgres://a\nexport TOKEN="x=y"\nOLD=1\n';
+      const after = '# db\nDB_URL=postgres://b\nexport TOKEN="x=y"\nNEW=2\n\n';
+      expect(envLineErrors(after), isEmpty);
+      expect(envLineErrors('OK=1\nnot a line\n 2BAD=x'), [2, 3]);
+      expect(envEntries(before)['TOKEN'], '"x=y"');
+      final d = envDiff(before, after);
+      expect(d.added, ['NEW']);
+      expect(d.removed, ['OLD']);
+      expect(d.changed, ['DB_URL']);
     });
 
     test('refuses unsafe names', () {

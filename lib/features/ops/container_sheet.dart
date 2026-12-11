@@ -10,6 +10,7 @@ import '../../ops/containers.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../../ops/ssh_service.dart';
+import 'env_editor.dart';
 import 'ops_widgets.dart';
 
 typedef ContainerKey = ({String serverId, String name});
@@ -147,6 +148,15 @@ class _ContainerSheetState extends ConsumerState<_ContainerSheet> {
                 icon: const Icon(Icons.rocket_launch_rounded, size: 18),
                 label: const Text('Redeploy'),
               ),
+            if (d != null && d.canRedeploy)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await showEnvEditor(context, widget.server, d);
+                  if (mounted) ref.invalidate(containerDetailProvider(_key));
+                },
+                icon: const Icon(Icons.edit_note_rounded, size: 18),
+                label: const Text('Edit .env'),
+              ),
           ],
         ),
         heading('Container'),
@@ -214,7 +224,9 @@ class _ContainerSheetState extends ConsumerState<_ContainerSheet> {
                 ),
               const SizedBox(height: Space.xs),
               Text(
-                'Long-press a line to copy it. To change one, edit the service\'s compose or .env file and redeploy.',
+                d.canRedeploy
+                    ? 'Long-press a line to copy it. Edit .env to change values; ones set in the compose file change there.'
+                    : 'Long-press a line to copy it.',
                 style: TextStyle(fontSize: 11.5, color: p.textFaint),
               ),
             ],
