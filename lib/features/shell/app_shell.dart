@@ -78,8 +78,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         const CharacterActivator('/'): () {
           if (!_typing()) showCommandPalette(context, initial: '/');
         },
-        for (var i = 0; i < shellDestinations.length && i < 9; i++)
-          SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), meta: true): () => _go(i),
+        for (var n = 0; n < shellNavOrder.length && n < 9; n++)
+          SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + n), meta: true): () =>
+              _go(shellNavOrder[n]),
       },
       child: Focus(
         autofocus: true,
@@ -185,7 +186,7 @@ class _Sidebar extends ConsumerWidget {
                 ),
                 const SizedBox(height: Space.sm),
               ],
-              for (var i = 0; i < shellDestinations.length; i++) item(i),
+              for (final i in shellNavOrder) item(i),
               const Spacer(),
               if (staged > 0)
                 Padding(
@@ -266,10 +267,10 @@ class _BottomBar extends ConsumerWidget {
   final int current;
   final ValueChanged<int> onSelect;
 
-  /// Branch indexes shown as tabs: Today, Fleet | Agent, Kit. Code and the
+  /// Branch indexes shown as tabs: Today, Fleet | Kit, Agent. Code and the
   /// GitHub screens stay reachable from the palette and the sidebar.
   static const _left = [0, 6];
-  static const _right = [1, 8];
+  static const _right = [8, 1];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -379,7 +380,7 @@ class _BottomBar extends ConsumerWidget {
                 crossAxisSpacing: Space.sm,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
-                  for (var i = 0; i < shellDestinations.length; i++)
+                  for (final i in shellNavOrder)
                     _JumpTile(
                       icon: shellDestinations[i].icon,
                       label: shellDestinations[i].label == 'Pull requests' ? 'PRs' : shellDestinations[i].label,

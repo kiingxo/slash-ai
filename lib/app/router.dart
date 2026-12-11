@@ -154,3 +154,6 @@ const shellDestinations = <({String label, IconData icon, IconData selected, Str
   (label: 'Insights', icon: Icons.insights_outlined, selected: Icons.insights_rounded, path: Routes.insights),
   (label: 'Kit', icon: Icons.handyman_outlined, selected: Icons.handyman_rounded, path: Routes.kit),
 ];
+
+/// Branch indexes in the order menus show them: servers first, the agent last.
+const shellNavOrder = [0, 6, 8, 2, 3, 4, 5, 7, 1];
