@@ -1,8 +1,12 @@
+<img src="assets/slash.png" width="72" alt="">
+
 # /slash
 
 Slash is an app for keeping an eye on your Linux servers from your phone.
 
 Add a server once over SSH and you get its live numbers, a terminal, its logs and a security check in one place. When something looks off, describe it in plain words and the agent goes and looks. It can read whatever it likes, but nothing that changes the server runs until you say yes.
+
+**[Download for Android](https://github.com/kiingxo/slash-ai/releases/latest/download/slash.apk)** · [all releases](https://github.com/kiingxo/slash-ai/releases)
 
 <p align="center">
   <img src="docs/screens/live.gif" width="300" alt="A server streaming live CPU, memory and network, then the security check opening">
