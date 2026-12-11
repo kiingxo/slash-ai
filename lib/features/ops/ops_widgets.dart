@@ -131,6 +131,7 @@ Future<CommandResult?> runConfirmed(
   String confirmLabel = 'Run',
   bool destructive = false,
   String? note,
+  Duration timeout = const Duration(minutes: 2),
 }) async {
   final String cmd;
   try {
@@ -152,7 +153,7 @@ Future<CommandResult?> runConfirmed(
   showToast(context, 'Running `$cmd`…');
   try {
     final conn = await ref.read(sshPoolProvider).connect(server.id);
-    final result = await conn.run(cmd);
+    final result = await conn.run(cmd, timeout: timeout);
     ref.read(auditLogProvider.notifier).record(
       serverId: server.id,
       serverName: server.name,

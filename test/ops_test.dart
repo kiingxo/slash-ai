@@ -1,8 +1,56 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slash/features/ops/ops_logic.dart';
+import 'package:slash/ops/containers.dart';
 import 'package:slash/ops/models.dart';
 
 void main() {
+  group('container inspect', () {
+    const compose = '''[{
+      "RestartCount": 2,
+      "State": {"StartedAt": "2026-12-10T08:00:00.123Z"},
+      "Config": {
+        "Env": ["PATH=/usr/bin", "DB_URL=postgres://u:p@db/app?x=1", "EMPTY"],
+        "Labels": {
+          "com.docker.compose.project": "shop",
+          "com.docker.compose.service": "api",
+          "com.docker.compose.project.working_dir": "/srv/shop it's",
+          "com.docker.compose.project.config_files": "/srv/shop/compose.yml,/srv/shop/compose.prod.yml"
+        }
+      },
+      "Mounts": [{"Source": "/srv/shop/data", "Destination": "/data"}]
+    }]''';
+
+    test('reads env, compose labels and mounts', () {
+      final d = parseInspect(compose);
+      expect(d.env.map((e) => e.key), ['DB_URL', 'EMPTY', 'PATH']);
+      expect(d.env.first.value, 'postgres://u:p@db/app?x=1');
+      expect(d.restartCount, 2);
+      expect(d.startedAt, isNotNull);
+      expect(d.canRedeploy, isTrue);
+      expect(d.configFiles, hasLength(2));
+      expect(d.mounts.single.value, '/data');
+    });
+
+    test('redeploy pulls and recreates only that service, quoted', () {
+      final cmd = redeployCommand(parseInspect(compose));
+      expect(cmd, startsWith("cd '/srv/shop it'\\''s' && docker compose -p 'shop'"));
+      expect(cmd, contains("-f '/srv/shop/compose.yml' -f '/srv/shop/compose.prod.yml'"));
+      expect(cmd, contains("pull 'api' && "));
+      expect(cmd, endsWith("up -d --no-deps 'api'"));
+    });
+
+    test('plain containers cannot be redeployed', () {
+      final d = parseInspect('[{"Config": {"Env": [], "Labels": null}, "State": {"StartedAt": "0001-01-01T00:00:00Z"}}]');
+      expect(d.canRedeploy, isFalse);
+      expect(d.startedAt, isNull);
+      expect(() => redeployCommand(d), throwsStateError);
+    });
+
+    test('refuses unsafe names', () {
+      expect(() => inspectCommand('x; rm -rf /'), throwsArgumentError);
+    });
+  });
+
   group('saved snapshot', () {
     test('survives a JSON round trip', () {
       final snap = ServerSnapshot(

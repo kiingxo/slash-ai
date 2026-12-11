@@ -8,6 +8,7 @@ import '../../design/design.dart';
 import '../../ops/models.dart';
 import '../../ops/ops_state.dart';
 import '../../ops/ssh_service.dart';
+import 'container_sheet.dart';
 import 'ops_widgets.dart';
 
 enum ServerSection { containers, services, processes }
@@ -179,7 +180,7 @@ class _ContainerRow extends ConsumerWidget {
     final p = context.palette;
     final c = container;
     return InkWell(
-      onTap: () => context.go(Routes.logs(server.id, kind: 'container', name: c.name)),
+      onTap: () => showContainerSheet(context, server, c),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, 0, Space.sm),
         child: Row(

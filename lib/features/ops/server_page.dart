@@ -223,7 +223,7 @@ class _Dashboard extends ConsumerWidget {
   }
 }
 
-enum _Tab { live, agent, changes, workloads }
+enum _Tab { workloads, live, agent, changes }
 
 /// One section at a time below the overview, so the page stays short.
 class _ServerTabs extends StatefulWidget {
@@ -237,7 +237,10 @@ class _ServerTabs extends StatefulWidget {
 }
 
 class _ServerTabsState extends State<_ServerTabs> {
-  var _tab = _Tab.live;
+  // Open on what runs on the box when there's something to show.
+  late var _tab = widget.snapshot.containers.isNotEmpty || widget.snapshot.services.isNotEmpty
+      ? _Tab.workloads
+      : _Tab.live;
 
   @override
   Widget build(BuildContext context) {
@@ -250,10 +253,10 @@ class _ServerTabsState extends State<_ServerTabs> {
           selected: _tab,
           onSelect: (t) => setState(() => _tab = t),
           tabs: [
+            LineTab(_Tab.workloads, s.containers.isNotEmpty ? 'Apps' : 'Services', alert: trouble > 0),
             const LineTab(_Tab.live, 'Live'),
             const LineTab(_Tab.agent, 'Agent'),
             const LineTab(_Tab.changes, 'Changes'),
-            LineTab(_Tab.workloads, 'Workloads', alert: trouble > 0),
           ],
         ),
         const SizedBox(height: Space.sm),
